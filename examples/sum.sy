@@ -1,0 +1,14 @@
+// Array parameter, indexing, a loop and a function call.
+int sum(int a[], int n) {
+    int s = 0;
+    while (n > 0) {
+        n = n - 1;
+        s = s + a[n];
+    }
+    return s;
+}
+
+int main() {
+    int a[4] = {1, 2, 03, 0x4};
+    return sum(a, 4);
+}

@@ -1,0 +1,154 @@
+#include "minic/frontend/AST.hpp"
+
+namespace minic {
+namespace {
+// Print prefix notation like pratt.swift, appending to one buffer for the entire tree.
+struct Printer {
+    std::string out;
+
+    template <typename... Ts>
+    void print(const std::variant<Ts...>& node) {
+        std::visit([this](const auto& value) { this->print(value); }, node);
+    }
+
+    template <typename T>
+    void child(const T& value) {
+        out += ' ';
+        print(value);
+    }
+
+    template <typename T>
+    void children(const std::vector<T>& values) {
+        for (const auto& value : values) child(value);
+    }
+
+    void print(const Expr& expr) { print(expr.node); }
+    void print(const IntLit& n) { out += n.value.lexeme; }
+    void print(const LVal& var) {
+        for (std::size_t i = 0; i < var.indices.size(); ++i) out += "([ ";
+        out += var.name.lexeme;
+        for (const auto& index : var.indices) {
+            child(index);
+            out += ')';
+        }
+    }
+    void print(const Call& call) {
+        out += "(call " + call.name.lexeme;
+        children(call.args);
+        out += ')';
+    }
+    void print(const Unary& expr) {
+        out += '(' + expr.op.lexeme;
+        child(*expr.rhs);
+        out += ')';
+    }
+    void print(const Binary& expr) {
+        out += '(' + expr.op.lexeme;
+        child(*expr.lhs);
+        child(*expr.rhs);
+        out += ')';
+    }
+
+    void print(const InitVal& init) { print(init.node); }
+    void print(const std::vector<InitVal>& list) {
+        out += "(list";
+        children(list);
+        out += ')';
+    }
+    void print(const ConstDecl& decl) {
+        out += "(const";
+        children(decl);
+        out += ')';
+    }
+    void print(const VarDecl& decl) {
+        out += "(var";
+        children(decl);
+        out += ')';
+    }
+    template <typename T>
+    void print(const Def<T>& def) {
+        out += "(def " + def.name.lexeme;
+        if (!def.dims.empty()) {
+            out += " (dims";
+            children(def.dims);
+            out += ')';
+        }
+        initializer(def.initializer);
+        out += ')';
+    }
+    void initializer(const InitVal& init) { child(init); }
+    void initializer(const std::optional<InitVal>& init) {
+        if (init) child(*init);
+    }
+
+    void print(const BlockItem& item) { print(item.node); }
+    void print(const Stmt& stmt) { print(stmt.node); }
+    void print(const Block& block) {
+        out += "(block";
+        children(block.items);
+        out += ')';
+    }
+    void print(const Assign& stmt) {
+        out += "(=";
+        child(stmt.target);
+        child(stmt.value);
+        out += ')';
+    }
+    void print(const ExprStmt& stmt) {
+        out += "(expr";
+        if (stmt.expr) child(*stmt.expr);
+        out += ')';
+    }
+    void print(const If& stmt) {
+        out += "(if";
+        child(stmt.condition);
+        child(*stmt.thenBranch);
+        if (stmt.elseBranch) child(*stmt.elseBranch);
+        out += ')';
+    }
+    void print(const While& stmt) {
+        out += "(while";
+        child(stmt.condition);
+        child(*stmt.body);
+        out += ')';
+    }
+    void print(const Break&) { out += "(break)"; }
+    void print(const Continue&) { out += "(continue)"; }
+    void print(const Return& stmt) {
+        out += "(return";
+        if (stmt.value) child(*stmt.value);
+        out += ')';
+    }
+
+    void print(const ScalarParam& param) { out += param.name.lexeme; }
+    void print(const ArrayParam& param) {
+        out += "(array " + param.name.lexeme;
+        children(param.trailingDims);
+        out += ')';
+    }
+    void print(const FuncDef& func) {
+        out += "(func " + func.retType.lexeme + " " + func.name.lexeme + " (params";
+        children(func.params);
+        out += ')';
+        child(func.body);
+        out += ')';
+    }
+};
+}  // namespace
+
+std::string dumpAst(const Expr& expr) {
+    Printer printer;
+    printer.print(expr);
+    return printer.out;
+}
+
+std::string dumpAst(const Program& program) {
+    Printer printer;
+    for (const auto& item : program) {
+        if (!printer.out.empty()) printer.out += '\n';
+        printer.print(item);
+    }
+    return printer.out;
+}
+
+}  // namespace minic
