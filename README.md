@@ -39,6 +39,7 @@ auto tree = minic::dumpAst(expr);  // (- (- 10 3) 2)
 ```
 
 - 对照 [AST.hs](docs/AST.hs) 和 [AST.hpp](include/minic/frontend/AST.hpp)：`std::variant` 表示不同构造器，`std::unique_ptr` 用于直接递归的子节点。`Program` 和声明列表由解析器保证非空。
+- AST 不依赖 `Token`。`Expr.loc` 指向字面量、标识符或运算符，`UnaryOp` 和 `BinaryOp` 区分一元与二元运算。`Stmt.loc` 指向语句起点，赋值语句则指向 `=`，`assign.target.name.loc` 指向左值的标识符。
 - [Parser.cpp](src/frontend/Parser.cpp) 从 `parse → topLevel` 开始递归下降。`expressionStatement` 先读表达式，遇到 `=` 再检查左侧是否为 `LVal`。赋值不是表达式。
 - `expression` 和 `condition` 分别从加法和逻辑或的绑定强度进入 `exprBP`。括号、实参、下标按 `Exp` 解析。`prefix` 处理原子、一元运算、调用和下标。
 - 两个入口都要求读到 EOF。首个语法错误抛出带位置的 `ParseError`。递归解析限制为 256 层。常量求值、循环外的 `break` / `continue` 等检查留给语义分析。

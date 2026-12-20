@@ -3,6 +3,7 @@
 #include <stdexcept>
 
 #include "minic/frontend/AST.hpp"
+#include "minic/frontend/Token.hpp"
 
 namespace minic {
 

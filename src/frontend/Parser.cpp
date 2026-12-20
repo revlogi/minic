@@ -11,27 +11,52 @@ constexpr int logicalOrBP = 1;
 constexpr int additiveBP = 9;
 constexpr int prefixBP = 13;
 
-std::optional<std::pair<int, int>> infixBindingPower(K op) {
-    switch (op) {
-        case K::OrOr:
-            return {{logicalOrBP, 2}};
-        case K::AndAnd:
-            return {{3, 4}};
-        case K::Equal:
-        case K::NotEqual:
-            return {{5, 6}};
-        case K::Less:
-        case K::LessEqual:
-        case K::Greater:
-        case K::GreaterEqual:
-            return {{7, 8}};
+std::optional<UnaryOp> prefixOperator(K kind) {
+    switch (kind) {
         case K::Plus:
+            return UnaryOp::Pos;
         case K::Minus:
-            return {{additiveBP, 10}};
+            return UnaryOp::Neg;
+        case K::Bang:
+            return UnaryOp::Not;
+        default:
+            return std::nullopt;
+    }
+}
+
+struct Infix {
+    BinaryOp op;
+    int leftBP, rightBP;
+};
+
+std::optional<Infix> infixOperator(K kind) {
+    switch (kind) {
+        case K::OrOr:
+            return Infix{BinaryOp::Or, logicalOrBP, 2};
+        case K::AndAnd:
+            return Infix{BinaryOp::And, 3, 4};
+        case K::Equal:
+            return Infix{BinaryOp::Eq, 5, 6};
+        case K::NotEqual:
+            return Infix{BinaryOp::Ne, 5, 6};
+        case K::Less:
+            return Infix{BinaryOp::Lt, 7, 8};
+        case K::LessEqual:
+            return Infix{BinaryOp::Lte, 7, 8};
+        case K::Greater:
+            return Infix{BinaryOp::Gt, 7, 8};
+        case K::GreaterEqual:
+            return Infix{BinaryOp::Gte, 7, 8};
+        case K::Plus:
+            return Infix{BinaryOp::Add, additiveBP, 10};
+        case K::Minus:
+            return Infix{BinaryOp::Sub, additiveBP, 10};
         case K::Star:
+            return Infix{BinaryOp::Mul, 11, 12};
         case K::Slash:
+            return Infix{BinaryOp::Div, 11, 12};
         case K::Percent:
-            return {{11, 12}};
+            return Infix{BinaryOp::Mod, 11, 12};
         default:
             return std::nullopt;
     }
@@ -82,8 +107,9 @@ private:
     }
 
     FuncDef function() {
-        auto type = advance();
-        auto name = consume(K::Identifier, "Expect function name.");
+        const auto& type = advance();
+        auto retType = type.kind == K::KwVoid ? FuncType::Void : FuncType::Int;
+        auto name = consumeName("Expect function name.");
         consume(K::LParen, "Expect '(' after function name.");
         std::vector<Param> params;
         if (!check(K::RParen)) {
@@ -93,15 +119,15 @@ private:
         }
         consume(K::RParen, "Expect ')' after parameters.");
         consume(K::LBrace, "Expect '{' before function body.");
-        return {type, name, std::move(params), block()};
+        return {type.loc, retType, std::move(name), std::move(params), block()};
     }
 
     Param parameter() {
         consume(K::KwInt, "Expect 'int' before parameter name.");
-        auto name = consume(K::Identifier, "Expect parameter name.");
-        if (!match(K::LBracket)) return ScalarParam{name};
+        auto name = consumeName("Expect parameter name.");
+        if (!match(K::LBracket)) return ScalarParam{std::move(name)};
         consume(K::RBracket, "Expect ']' for first array parameter dimension.");
-        return ArrayParam{name, dimensions()};
+        return ArrayParam{std::move(name), dimensions()};
     }
 
     Decl declaration() {
@@ -110,15 +136,15 @@ private:
         ConstDecl constants;
         VarDecl variables;
         do {
-            auto name = consume(K::Identifier, "Expect variable name.");
+            auto name = consumeName("Expect variable name.");
             auto dims = dimensions();
             if (isConst) {
                 consume(K::Assign, "Expect '=' after constant name or dimensions.");
-                constants.push_back({name, std::move(dims), initVal()});
+                constants.push_back({std::move(name), std::move(dims), initVal()});
             } else {
                 std::optional<InitVal> init;
                 if (match(K::Assign)) init = initVal();
-                variables.push_back({name, std::move(dims), std::move(init)});
+                variables.push_back({std::move(name), std::move(dims), std::move(init)});
             }
         } while (match(K::Comma));
         consume(K::Semicolon, "Expect ';' after declaration.");
@@ -163,59 +189,63 @@ private:
     }
 
     Stmt statement() {
-        Nesting guard(depth, peek().loc);
-        if (match(K::LBrace)) return {block()};
-        if (match(K::KwIf)) return ifStatement();
-        if (match(K::KwWhile)) return whileStatement();
+        auto loc = peek().loc;
+        Nesting guard(depth, loc);
+        if (match(K::LBrace)) return {loc, block()};
+        if (match(K::KwIf)) return {loc, ifStatement()};
+        if (match(K::KwWhile)) return {loc, whileStatement()};
         if (match(K::KwBreak)) {
             consume(K::Semicolon, "Expect ';' after 'break'.");
-            return {Break{}};
+            return {loc, Break{}};
         }
         if (match(K::KwContinue)) {
             consume(K::Semicolon, "Expect ';' after 'continue'.");
-            return {Continue{}};
+            return {loc, Continue{}};
         }
         if (match(K::KwReturn)) {
             std::optional<Expr> value;
             if (!check(K::Semicolon)) value = expression();
             consume(K::Semicolon, "Expect ';' after return value.");
-            return {Return{std::move(value)}};
+            return {loc, Return{std::move(value)}};
         }
         return expressionStatement();
     }
 
-    Stmt ifStatement() {
+    If ifStatement() {
         consume(K::LParen, "Expect '(' after 'if'.");
         auto cond = condition();
         consume(K::RParen, "Expect ')' after if condition.");
         auto thenBranch = std::make_unique<Stmt>(statement());
         std::unique_ptr<Stmt> elseBranch;
         if (match(K::KwElse)) elseBranch = std::make_unique<Stmt>(statement());
-        return {If{std::move(cond), std::move(thenBranch), std::move(elseBranch)}};
+        return {std::move(cond), std::move(thenBranch), std::move(elseBranch)};
     }
 
-    Stmt whileStatement() {
+    While whileStatement() {
         consume(K::LParen, "Expect '(' after 'while'.");
         auto cond = condition();
         consume(K::RParen, "Expect ')' after while condition.");
-        return {While{std::move(cond), std::make_unique<Stmt>(statement())}};
+        return {std::move(cond), std::make_unique<Stmt>(statement())};
     }
 
     Stmt expressionStatement() {
-        if (match(K::Semicolon)) return {ExprStmt{}};
+        auto loc = peek().loc;
+        if (match(K::Semicolon)) return {loc, ExprStmt{}};
         // Parentheses disappear from the AST, but (a) is not a syntactic LVal.
         bool startsWithName = check(K::Identifier);
         auto expr = expression();
         if (match(K::Assign)) {
-            auto* target = std::get_if<LVal>(&expr.node);
+            auto equalsLoc = previous().loc;
+            auto* target = std::get_if<LValExpr>(&expr.node);
             if (!startsWithName || !target)
-                throw ParseError(previous().loc, "Invalid assignment target.");
+                throw ParseError(equalsLoc, "Invalid assignment target.");
+            LVal lhs{{expr.loc, std::move(target->name)}, std::move(target->indices)};
             auto value = expression();
             consume(K::Semicolon, "Expect ';' after assignment.");
-            return {Assign{std::move(*target), std::move(value)}};
+            return {equalsLoc, Assign{std::move(lhs), std::move(value)}};
         }
         consume(K::Semicolon, "Expect ';' after expression.");
-        return {ExprStmt{std::move(expr)}};
+        return {loc, ExprStmt{std::move(expr)}};
     }
 
     Expr expression() { return exprBP(additiveBP); }
@@ -224,37 +254,37 @@ private:
     Expr exprBP(int minBP) {
         Nesting guard(depth, peek().loc);
         auto lhs = prefix();
-        while (auto bp = infixBindingPower(peek().kind)) {
-            auto [leftBP, rightBP] = *bp;
+        while (auto infix = infixOperator(peek().kind)) {
+            auto [op, leftBP, rightBP] = *infix;
             if (leftBP < minBP) break;
-            auto op = advance();
+            auto loc = advance().loc;
             auto rhs = exprBP(rightBP);
-            lhs = Expr{Binary{op, std::make_unique<Expr>(std::move(lhs)),
-                              std::make_unique<Expr>(std::move(rhs))}};
+            lhs = Expr{loc, Binary{op, std::make_unique<Expr>(std::move(lhs)),
+                                   std::make_unique<Expr>(std::move(rhs))}};
         }
         return lhs;
     }
 
     Expr prefix() {
-        if (match(K::Integer)) return {IntLit{previous()}};
+        if (match(K::Integer)) return {previous().loc, IntLit{previous().lexeme}};
         if (match(K::Identifier)) {
-            auto name = previous();
-            if (match(K::LParen)) return finishCall(name);
-            return {LVal{name, dimensions()}};
+            const auto& name = previous();
+            if (match(K::LParen)) return {name.loc, finishCall(name.lexeme)};
+            return {name.loc, LValExpr{name.lexeme, dimensions()}};
         }
         if (match(K::LParen)) {
             auto expr = expression();
             consume(K::RParen, "Expect ')' after expression.");
             return expr;
         }
-        if (match(K::Plus) || match(K::Minus) || match(K::Bang)) {
-            auto op = previous();
-            return {Unary{op, std::make_unique<Expr>(exprBP(prefixBP))}};
+        if (auto op = prefixOperator(peek().kind)) {
+            auto loc = advance().loc;
+            return {loc, Unary{*op, std::make_unique<Expr>(exprBP(prefixBP))}};
         }
         throw ParseError(peek().loc, "Expect expression.");
     }
 
-    Expr finishCall(const Token& name) {
+    Call finishCall(const std::string& name) {
         std::vector<Expr> args;
         if (!check(K::RParen)) {
             do {
@@ -262,7 +292,12 @@ private:
             } while (match(K::Comma));
         }
         consume(K::RParen, "Expect ')' after arguments.");
-        return {Call{name, std::move(args)}};
+        return {name, std::move(args)};
+    }
+
+    Name consumeName(const char* message) {
+        const auto& token = consume(K::Identifier, message);
+        return {token.loc, token.lexeme};
     }
 
     const Token& consume(K kind, const char* message) {

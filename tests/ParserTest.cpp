@@ -20,6 +20,31 @@ void program(std::string_view source, std::string_view expected) {
     expect(dumpAst(parse(tokenize(source))), expected);
 }
 
+void checkLocations() {
+    auto tree = parse(tokenize("void f(){\n  a[i] = -f(2) + x;\n  if (x) break;\n  (x);\n}"));
+    const auto& items = std::get<FuncDef>(tree.at(0)).body.items;
+    const auto& stmt = std::get<Stmt>(items.at(0).node);
+    const auto& assign = std::get<Assign>(stmt.node);
+    if (stmt.loc.line != 2 || stmt.loc.column != 8 || assign.target.name.loc.column != 3 ||
+        assign.target.indices.at(0).loc.column != 5)
+        throw std::runtime_error("Wrong assignment or target location");
+
+    const auto& sum = std::get<Binary>(assign.value.node);
+    const auto& call = *std::get<Unary>(sum.lhs->node).rhs;
+    if (sum.op != BinaryOp::Add || std::get<Unary>(sum.lhs->node).op != UnaryOp::Neg)
+        throw std::runtime_error("Wrong binary or unary operator");
+    if (assign.value.loc.column != 16 || sum.lhs->loc.column != 10 || call.loc.column != 11 ||
+        std::get<Call>(call.node).args.at(0).loc.column != 13)
+        throw std::runtime_error("Wrong operator, call or literal location");
+
+    const auto& branch = std::get<Stmt>(items.at(1).node);
+    const auto& body = *std::get<If>(branch.node).thenBranch;
+    const auto& grouped = std::get<Stmt>(items.at(2).node);
+    if (branch.loc.line != 3 || branch.loc.column != 3 || body.loc.column != 10 ||
+        grouped.loc.column != 3 || std::get<ExprStmt>(grouped.node).expr->loc.column != 4)
+        throw std::runtime_error("Wrong statement location");
+}
+
 void rejects(std::string_view source, bool standalone = false) {
     try {
         if (standalone)
@@ -35,6 +60,10 @@ void rejects(std::string_view source, bool standalone = false) {
 
 int main() {
     try {
+        checkLocations();
+        expr("a- -b + +c", "(+ (- a (- b)) (+ c))");
+        program("int f(){if(a<=b||a>b)return 1;}",
+                "(func int f (params) (block (if (|| (<= a b) (> a b)) (return 1))))");
         expr("10-3-2", "(- (- 10 3) 2)");
         expr("a + b * c * d + e", "(+ (+ a (* (* b c) d)) e)");
         expr("--(1 * 2)", "(- (- (* 1 2)))");

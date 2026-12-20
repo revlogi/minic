@@ -2,7 +2,22 @@ module AST where
 
 import Data.List.NonEmpty (NonEmpty)
 
-type Name = String
+data SourceLocation = SourceLocation
+  { offset :: Int
+  , line :: Int
+  , column :: Int
+  }
+  deriving (Show, Eq)
+
+data Located a = Located
+  { loc :: SourceLocation
+  , node :: a
+  }
+  deriving (Show, Eq)
+
+type Name = Located String
+type Expr = Located ExprKind
+type Stmt = Located StmtKind
 
 newtype Program = Program (NonEmpty TopLevel)
   deriving (Show, Eq)
@@ -13,7 +28,8 @@ data TopLevel
   deriving (Show, Eq)
 
 data FuncDef = FuncDef
-  { retType :: FuncType
+  { retTypeLoc :: SourceLocation
+  , retType :: FuncType
   , name :: Name
   , params :: [Param]
   , body :: [BlockItem]
@@ -25,36 +41,24 @@ data Param
   | ArrayParam BType Name [Expr]
   deriving (Show, Eq)
 
-data UnaryOp
-  = Pos
-  | Neg
-  | Not
+-- Assignment targets keep their own identifier outside Expr.
+data LVal = LVal Name [Expr]
+  deriving (Show, Eq)
+
+data UnaryOp = Pos | Neg | Not
   deriving (Show, Eq)
 
 data BinaryOp
-  = Add
-  | Sub
-  | Mul
-  | Div
-  | Mod
-  | Gt
-  | Lt
-  | Gte
-  | Lte
-  | Eq
-  | Ne
-  | And
-  | Or
+  = Add | Sub | Mul | Div | Mod
+  | Gt | Lt | Gte | Lte | Eq | Ne
+  | And | Or
   deriving (Show, Eq)
 
-data LVal
-  = LVal Name [Expr]
-  deriving (Show, Eq)
-
-data Expr
+-- The enclosing Expr locates the literal, identifier, or operator.
+data ExprKind
   = IntLit String
-  | LValExpr LVal
-  | Call Name [Expr]
+  | LValExpr String [Expr]
+  | Call String [Expr]
   | Unary UnaryOp Expr
   | Binary BinaryOp Expr Expr
   deriving (Show, Eq)
@@ -65,7 +69,8 @@ data InitVal
   | InitList [InitVal]
   deriving (Show, Eq)
 
-data Stmt
+-- First token of the statement, except assignments point to '='.
+data StmtKind
   = Assign LVal Expr
   | ExprStmt (Maybe Expr)
   | Block [BlockItem]

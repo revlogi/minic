@@ -6,33 +6,47 @@
 #include <variant>
 #include <vector>
 
-#include "minic/frontend/Token.hpp"
+#include "minic/frontend/SourceLocation.hpp"
 
 namespace minic {
 
-// Like docs/AST.hs, but keep the original tokens for spelling and source locations.
+// Names outside expressions carry their own source location.
+struct Name {
+    SourceLocation loc;
+    std::string text;
+};
+
+enum class UnaryOp { Pos, Neg, Not };
+enum class BinaryOp { Add, Sub, Mul, Div, Mod, Gt, Lt, Gte, Lte, Eq, Ne, And, Or };
+
 struct Expr;
 struct IntLit {
-    Token value;
+    std::string value;  // Preserve original spelling until semantic analysis.
+};
+struct LValExpr {
+    std::string name;
+    std::vector<Expr> indices;
 };
 struct LVal {
-    Token name;
+    Name name;
     std::vector<Expr> indices;
 };
 struct Call {
-    Token name;
+    std::string name;
     std::vector<Expr> args;
 };
 struct Unary {
-    Token op;
+    UnaryOp op;
     std::unique_ptr<Expr> rhs;
 };
 struct Binary {
-    Token op;
+    BinaryOp op;
     std::unique_ptr<Expr> lhs, rhs;
 };
+using ExprKind = std::variant<IntLit, LValExpr, Call, Unary, Binary>;
 struct Expr {
-    std::variant<IntLit, LVal, Call, Unary, Binary> node;
+    SourceLocation loc;  // Literal, identifier (including calls), or operator.
+    ExprKind node;
 };
 
 struct InitVal {
@@ -41,7 +55,7 @@ struct InitVal {
 
 template <typename Initializer>
 struct Def {
-    Token name;
+    Name name;
     std::vector<Expr> dims;
     Initializer initializer;
 };
@@ -76,24 +90,28 @@ struct Continue {};
 struct Return {
     std::optional<Expr> value;
 };
+using StmtKind = std::variant<Assign, ExprStmt, Block, If, While, Break, Continue, Return>;
 struct Stmt {
-    std::variant<Assign, ExprStmt, Block, If, While, Break, Continue, Return> node;
+    SourceLocation loc;  // First token, except assignments point to '='.
+    StmtKind node;
 };
 struct BlockItem {
     std::variant<Decl, Stmt> node;
 };
 
 struct ScalarParam {
-    Token name;
+    Name name;
 };
 struct ArrayParam {
-    Token name;
+    Name name;
     std::vector<Expr> trailingDims;
 };  // First [] is implicit.
 using Param = std::variant<ScalarParam, ArrayParam>;
+enum class FuncType { Int, Void };
 struct FuncDef {
-    Token retType;
-    Token name;
+    SourceLocation loc;  // Return type.
+    FuncType retType;
+    Name name;
     std::vector<Param> params;
     Block body;
 };

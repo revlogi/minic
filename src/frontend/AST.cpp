@@ -2,6 +2,50 @@
 
 namespace minic {
 namespace {
+const char* symbol(UnaryOp op) {
+    switch (op) {
+        case UnaryOp::Pos:
+            return "+";
+        case UnaryOp::Neg:
+            return "-";
+        case UnaryOp::Not:
+            return "!";
+    }
+    return "?";
+}
+
+const char* symbol(BinaryOp op) {
+    switch (op) {
+        case BinaryOp::Add:
+            return "+";
+        case BinaryOp::Sub:
+            return "-";
+        case BinaryOp::Mul:
+            return "*";
+        case BinaryOp::Div:
+            return "/";
+        case BinaryOp::Mod:
+            return "%";
+        case BinaryOp::Gt:
+            return ">";
+        case BinaryOp::Lt:
+            return "<";
+        case BinaryOp::Gte:
+            return ">=";
+        case BinaryOp::Lte:
+            return "<=";
+        case BinaryOp::Eq:
+            return "==";
+        case BinaryOp::Ne:
+            return "!=";
+        case BinaryOp::And:
+            return "&&";
+        case BinaryOp::Or:
+            return "||";
+    }
+    return "?";
+}
+
 // Print prefix notation like pratt.swift, appending to one buffer for the entire tree.
 struct Printer {
     std::string out;
@@ -23,27 +67,31 @@ struct Printer {
     }
 
     void print(const Expr& expr) { print(expr.node); }
-    void print(const IntLit& n) { out += n.value.lexeme; }
-    void print(const LVal& var) {
-        for (std::size_t i = 0; i < var.indices.size(); ++i) out += "([ ";
-        out += var.name.lexeme;
-        for (const auto& index : var.indices) {
+    void print(const IntLit& literal) { out += literal.value; }
+    void print(const LValExpr& var) { printLVal(var.name, var.indices); }
+    void print(const LVal& var) { printLVal(var.name.text, var.indices); }
+    void printLVal(const std::string& name, const std::vector<Expr>& indices) {
+        for (std::size_t i = 0; i < indices.size(); ++i) out += "([ ";
+        out += name;
+        for (const auto& index : indices) {
             child(index);
             out += ')';
         }
     }
     void print(const Call& call) {
-        out += "(call " + call.name.lexeme;
+        out += "(call " + call.name;
         children(call.args);
         out += ')';
     }
     void print(const Unary& expr) {
-        out += '(' + expr.op.lexeme;
+        out += '(';
+        out += symbol(expr.op);
         child(*expr.rhs);
         out += ')';
     }
     void print(const Binary& expr) {
-        out += '(' + expr.op.lexeme;
+        out += '(';
+        out += symbol(expr.op);
         child(*expr.lhs);
         child(*expr.rhs);
         out += ')';
@@ -67,7 +115,7 @@ struct Printer {
     }
     template <typename T>
     void print(const Def<T>& def) {
-        out += "(def " + def.name.lexeme;
+        out += "(def " + def.name.text;
         if (!def.dims.empty()) {
             out += " (dims";
             children(def.dims);
@@ -120,14 +168,15 @@ struct Printer {
         out += ')';
     }
 
-    void print(const ScalarParam& param) { out += param.name.lexeme; }
+    void print(const ScalarParam& param) { out += param.name.text; }
     void print(const ArrayParam& param) {
-        out += "(array " + param.name.lexeme;
+        out += "(array " + param.name.text;
         children(param.trailingDims);
         out += ')';
     }
     void print(const FuncDef& func) {
-        out += "(func " + func.retType.lexeme + " " + func.name.lexeme + " (params";
+        out += func.retType == FuncType::Void ? "(func void " : "(func int ";
+        out += func.name.text + " (params";
         children(func.params);
         out += ')';
         child(func.body);
