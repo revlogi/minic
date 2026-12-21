@@ -3,74 +3,84 @@
 #include <stdexcept>
 #include <string>
 
+#include "Cases.hpp"
 #include "minic/frontend/Lexer.hpp"
 
 namespace {
-using K = minic::TokenKind;
-using minic::SourceLocation;
-using minic::tokenize;
+using namespace minic;
 
-void check(bool condition, std::string_view label) {
-    if (!condition) throw std::runtime_error(std::string(label));
-}
-
-void expect(std::string_view text, std::initializer_list<K> kinds) {
-    auto tokens = tokenize(text);
-    check(tokens.size() == kinds.size() + 1, text);
-    std::size_t i = 0;
-    for (K kind : kinds) {
-        const auto& token = tokens[i++];
-        check(token.kind == kind && !minic::tokenName(kind).empty(), text);
-        check(!token.lexeme.empty() &&
-                  text.substr(token.loc.offset, token.lexeme.size()) == token.lexeme,
-              text);
-    }
-    check(tokens.back().kind == K::Eof && tokens.back().loc.offset == text.size(), text);
-}
-
-void rejects(std::string_view text, SourceLocation expected) {
+void checkCase(std::string_view text, std::string_view expected) {
     try {
-        (void)tokenize(text);
-    } catch (const minic::LexError& error) {
-        check(error.loc == expected, text);
-        return;
+        auto tokens = tokenize(text);
+        if (tokens.empty() || tokens.back().kind != TokenKind::Eof ||
+            !tokens.back().lexeme.empty() || tokens.back().loc.offset != text.size())
+            throw std::runtime_error("missing or misplaced EOF");
+        std::string result;
+        for (const auto& token : tokens) {
+            if (token.kind != TokenKind::Eof &&
+                (token.lexeme.empty() ||
+                 text.substr(token.loc.offset, token.lexeme.size()) != token.lexeme))
+                throw SourceError(token.loc, "invalid lexeme: " + token.lexeme);
+            if (!result.empty()) result += ' ';
+            result += tokenName(token.kind);
+        }
+        if (result != expected) throw std::runtime_error(result);
+    } catch (const LexError& error) {
+        auto loc = error.loc;
+        auto actual = "error " + std::to_string(loc.offset) + " " + tests::position(loc);
+        if (actual != expected) throw SourceError(loc, actual + ": " + error.what());
     }
-    throw std::runtime_error("unexpectedly accepted: " + std::string(text));
+}
+
+std::string describeToken(const Token& token) {
+    return std::string(tokenName(token.kind)) + " '" + token.lexeme + "' at byte " +
+           std::to_string(token.loc.offset) + " " + tests::position(token.loc);
+}
+
+// A token spans [offset, offset + lexeme.size()). Use independent expected spellings
+// and starts: slicing the input at the lexer's own offsets alone misses shifted tokens.
+void checkTokens(std::string source, std::initializer_list<Token> expected) {
+    auto tokens = tokenize(source);
+    if (tokens.size() != expected.size()) throw std::runtime_error("wrong token count: " + source);
+    std::size_t i = 0;
+    for (const auto& want : expected) {
+        const auto& got = tokens[i++];
+        if (got.kind != want.kind || got.lexeme != want.lexeme || got.loc != want.loc)
+            throw std::runtime_error("token " + std::to_string(i) + " in " + source +
+                                     ": expected " + describeToken(want) + ", got " +
+                                     describeToken(got));
+    }
+}
+
+void checkSpans() {
+    using K = TokenKind;
+    checkTokens("int int2=007+0Xf;", {{K::KwInt, "int", {0, 1, 1}},
+                                      {K::Identifier, "int2", {4, 1, 5}},
+                                      {K::Assign, "=", {8, 1, 9}},
+                                      {K::Integer, "007", {9, 1, 10}},
+                                      {K::Plus, "+", {12, 1, 13}},
+                                      {K::Integer, "0Xf", {13, 1, 14}},
+                                      {K::Semicolon, ";", {16, 1, 17}},
+                                      {K::Eof, "", {17, 1, 18}}});
+    checkTokens("\t_a/**/!=2//x\r\n\v\f_a\r", {{K::Identifier, "_a", {1, 1, 2}},
+                                               {K::NotEqual, "!=", {7, 1, 8}},
+                                               {K::Integer, "2", {9, 1, 10}},
+                                               {K::Identifier, "_a", {17, 2, 3}},
+                                               {K::Eof, "", {20, 3, 1}}});
 }
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
     try {
-        expect("", {});
-        expect("// no final newline", {});
-        expect("const int void if else while break continue return",
-               {K::KwConst, K::KwInt, K::KwVoid, K::KwIf, K::KwElse, K::KwWhile, K::KwBreak,
-                K::KwContinue, K::KwReturn});
-        expect("_a1 if2 int_ Main getint",
-               {K::Identifier, K::Identifier, K::Identifier, K::Identifier, K::Identifier});
-        expect("0 007 42 0x2a 0XFF -2147483648",
-               {K::Integer, K::Integer, K::Integer, K::Integer, K::Integer, K::Minus, K::Integer});
-        expect("+ - * / % ! = == != < <= > >= && || (){}[],;",
-               {K::Plus,         K::Minus,    K::Star,     K::Slash,  K::Percent,   K::Bang,
-                K::Assign,       K::Equal,    K::NotEqual, K::Less,   K::LessEqual, K::Greater,
-                K::GreaterEqual, K::AndAnd,   K::OrOr,     K::LParen, K::RParen,    K::LBrace,
-                K::RBrace,       K::LBracket, K::RBracket, K::Comma,  K::Semicolon});
-        expect("a/**/b/2!=0&&x<=1",
-               {K::Identifier, K::Identifier, K::Slash, K::Integer, K::NotEqual, K::Integer,
-                K::AndAnd, K::Identifier, K::LessEqual, K::Integer});
+        if (argc != 2) throw std::runtime_error("usage: lexer_test CASES");
+        checkSpans();
         auto tokens = tokenize(std::string("//a\r\n/*b\nc*/ 0x2A"));
-        check(tokens.front().lexeme == "0x2A", "literal spelling and lifetime");
-        check(tokens.front().loc == SourceLocation{13, 3, 5}, "location after comments");
-        rejects("08", {1, 1, 2});
-        rejects("0x", {2, 1, 3});
-        rejects("0x1G", {3, 1, 4});
-        rejects("12abc", {2, 1, 3});
-        rejects("\n  /*...", {3, 2, 3});
-        rejects("&", {0, 1, 1});
-        rejects("|", {0, 1, 1});
-        rejects(std::string_view("x\0y", 3), {1, 1, 2});
+        if (tokens.at(0).lexeme != "0x2A" || !(tokens.front().loc == SourceLocation{13, 3, 5}))
+            throw std::runtime_error("wrong literal spelling, lifetime or comment location");
+        checkCase(std::string_view("x\0y", 3), "error 1 1:2");
+        return tests::runCases(argv[1], checkCase) ? 0 : 1;
     } catch (const std::exception& error) {
-        std::cerr << "lexer test failed: " << error.what() << '\n';
+        std::cerr << error.what() << '\n';
         return 1;
     }
 }

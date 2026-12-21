@@ -24,7 +24,54 @@ printf 'return a[i] + f(2) * -3;\n' | ./build/minic --dump-tokens -
               ^ undefined variable 'bad'
 ```
 
-`-` 表示标准输入。
+`-` 表示标准输入。测试失败时，如果有源码位置，使用同一格式并保留 `actual` 和 `expected`。路径后的行号指向测试文件中的实际源码行；诊断和绑定消息内的 `行:列` 相对于用例。没有单一错误位置的快照差异仍展示完整输入和对比。
+
+## 添加测试用例
+
+在 [tests/cases/](tests/cases/) 对应文件末尾追加用例。`===` 独占一行，表示新用例开始；`---` 分隔输入和预期。两部分都可以有多行，用例之间不用加空行。只改用例时，直接跑 `ctest --test-dir build --output-on-failure`，无需重新编译。
+
+例如在 `sema.txt` 中追加：
+
+```text
+===
+int main(){ return 42; }
+---
+ok
+===
+int main(){ return missing; }
+---
+error 1:20: undefined variable 'missing'
+```
+
+| 文件 | 预期结果 |
+| --- | --- |
+| [lexer.txt](tests/cases/lexer.txt) | 空格分隔的 Token 名称（含 `Eof`），或 `error 字节偏移 行:列` |
+| [expr.txt](tests/cases/expr.txt) / [parser.txt](tests/cases/parser.txt) | 表达式 / 完整程序的 S-expression 快照，或 `error 行:列: 诊断片段` |
+| [sema.txt](tests/cases/sema.txt) | `ok` 或 `error 行:列: 诊断片段`，只检查名字绑定 |
+| [bindings.txt](tests/cases/bindings.txt) | 源码内标注声明和引用，分隔线后写 `bindings` |
+
+诊断只匹配本阶段抛出的首个错误。行列从每段源码的 `1:1` 开始，不是用例文件的行号。
+需要精确指定 Token 原文和跨度（包括 CRLF 等特殊字符）时，在 [LexerTest.cpp](tests/LexerTest.cpp) 的 `checkSpans` 中添加一组 `checkTokens`。
+
+**快照只读。** 语法有意变化时，对照文法检查失败输出中的 `AST:`，手动编辑 `---` 后的预期，审查 `git diff -- tests/cases`，再跑 `make test`。新文件也要纳入版本控制。完整程序可用 `make ast FILE=example.sy` 查看树。
+
+绑定用例示例：
+
+```text
+===
+int x /* =global */;
+int main /* =main */() {
+    { int x /* =local */; x /* @local */ = 1; }
+    return x /* @global */;
+}
+---
+bindings
+```
+
+每个标识符后只放一个标记。`=标签` 标记声明，`@标签` 引用本用例中已标记的声明。标签用字母、数字或下划线，声明标签不能重复。
+[BindingsTest.cpp](tests/BindingsTest.cpp) 用 `occurrences` 查找每处绑定，再用 `symbols` 核对声明位置和原名，不依赖编号或遍历顺序。单跑用 `./build/bindings_test tests/cases/bindings.txt`。
+
+[SysY 2022](https://gitlab.eduxiji.net/csc1/nscscc/compiler2026/-/raw/c84d735436a0e1fc1af5091713ecb2b8f58bc4d9/SysY2022-Language-Definition-V1-English.pdf) 的 Ident 允许变量和函数同名，CompUnit 禁止顶层重复定义，Block 允许内层声明遮蔽外层声明。`bindings.txt` 最后一例区分局部变量 `f` 和函数调用 `f()`；本项目的 Resolver 按使用上下文查找，`f` 绑定局部变量，`f()` 绑定外层函数。
 
 ## Parser 的输入
 
@@ -56,7 +103,7 @@ auto tree = minic::dumpAst(expr);  // (- (- 10 3) 2)
 - [Parser.cpp](src/frontend/Parser.cpp) 从 `parse → topLevel` 开始递归下降。`expressionStatement` 先读表达式，遇到 `=` 再检查左侧是否为 `LVal`。赋值不是表达式。
 - `expression` 和 `condition` 分别从加法和逻辑或的绑定强度进入 `exprBP`。括号、实参、下标按 `Exp` 解析。`prefix` 处理原子、一元运算、调用和下标。
 - 两个入口都要求读到 EOF。首个语法错误抛出带位置的 `ParseError`。递归解析限制为 256 层。语法分析只构造树，不查找名字。
-- `./build/minic --dump-ast -` 从标准输入读取完整程序，每个顶层定义打印一行。
+- `./build/minic --dump-ast -` 从标准输入读取完整程序，每个顶层定义打印一行。更多括号树示例见 [parser.txt](tests/cases/parser.txt)。
 
 ## 名字绑定
 
@@ -88,3 +135,5 @@ const auto& sum = std::get<R::Binary>(std::get<R::Expr>(defs[1].initializer.node
 auto id = std::get<R::LVal>(sum.lhs->node).name.id;  // 等于 defs[0].name.id
 const auto& declaration = info.symbols.at(id);       // a 的声明位置和原名
 ```
+
+声明与引用的对应关系见 [bindings.txt](tests/cases/bindings.txt)，解析后 AST 中的绑定检查见 [SemaTest.cpp](tests/SemaTest.cpp)。

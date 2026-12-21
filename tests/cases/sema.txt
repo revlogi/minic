@@ -1,0 +1,117 @@
+===
+int main(){
+  return bad;
+}
+---
+error 2:10: undefined variable 'bad'
+===
+int main() { return f(); }
+int f() { return 0; }
+---
+error 1:21: undefined function 'f'
+===
+int x;
+int f() { int x = x; return x; }
+---
+error 2:19: own initializer
+===
+const int x = x;
+---
+error 1:15: own initializer
+===
+int f(int x) { int x; }
+---
+error 1:20: redeclaration of 'x'
+===
+int f(int x, int x) {}
+---
+error 1:18: redeclaration of 'x'
+===
+int f() {}
+int f() {}
+---
+error 2:5: redeclaration of 'f'
+===
+int a, a;
+---
+error 1:8: redeclaration of 'a'
+===
+int f() {}
+int f;
+---
+error 2:5: redeclaration of 'f'
+===
+int f() { { int a; } return a; }
+---
+error 1:29: undefined variable 'a'
+===
+int f(int x) { return x; }
+int g() { return x; }
+---
+error 2:18: undefined variable 'x'
+===
+int main() { return getint(); }
+---
+error 1:21: undefined function 'getint'
+===
+int getint() { return 0; }
+int main() { return getint(); }
+---
+ok
+===
+const int n = 2, m = n + 1;
+int f(int a[][m], int i) { return a[i][n]; }
+---
+ok
+===
+int f(int a[][missing]) {}
+---
+error 1:15: undefined variable 'missing'
+===
+int a[2][2] = {{1}, {missing}};
+---
+error 1:22: undefined variable 'missing'
+===
+int f() { int a[2]; a[missing] = 0; }
+---
+error 1:23: undefined variable 'missing'
+===
+int f() { missing = 1; }
+---
+error 1:11: undefined variable 'missing'
+===
+int f(int x) { if (x) return f(-missing); else return 0; }
+---
+error 1:33: undefined variable 'missing'
+===
+int f(int x) { while (x) { if (x) continue; else break; } return x; }
+---
+ok
+===
+void f() { break; continue; return 1; }
+---
+ok
+===
+const int a = 1 / 0;
+---
+ok
+===
+const int a = 1;
+int f() { a = 2; return a; }
+---
+ok
+===
+const int a = 1;
+int f() { return a(); }
+---
+error 2:18: undefined function 'a'
+===
+int f() { return 1; }
+int main() { return f; }
+---
+error 2:21: undefined variable 'f'
+===
+int f() { return 1; }
+int main() { int f = f(); return f; }
+---
+ok

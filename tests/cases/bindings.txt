@@ -1,0 +1,50 @@
+===
+int x /* =global */;
+int main /* =main */() {
+    x /* @global */ = 1;
+    int x /* =outer */ = 2;
+    {
+        int x /* =inner */ = 3;
+        x /* @inner */ = x /* @inner */ + x /* @inner */;
+    }
+    return x /* @outer */;
+}
+int read /* =read */() { return x /* @global */; }
+---
+bindings
+===
+int x /* =global */;
+int f /* =fn */(int x /* =param */) {
+    int y /* =local */ = x /* @param */;
+    { int x /* =left */ = 1; y /* @local */ = x /* @left */; }
+    { int x /* =right */ = 2; y /* @local */ = x /* @right */; }
+    return x /* @param */ + y /* @local */;
+}
+int main /* =main */() { return f /* @fn */(x /* @global */); }
+---
+bindings
+===
+int sum /* =sum */(int n /* =n */) {
+    if (n /* @n */) return n /* @n */ + sum /* @sum */(n /* @n */ - 1);
+    return 0;
+}
+int main /* =main */() { return sum /* @sum */(3); }
+---
+bindings
+===
+const int n /* =width */ = 2, m /* =rows */ = n /* @width */ + 1;
+int a /* =matrix */[m /* @rows */][n /* @width */] = {{n /* @width */}, {}};
+int get /* =get */(int a /* =param */[][n /* @width */], int i /* =index */) {
+    return a /* @param */[i /* @index */][0];
+}
+int main /* =main */() { return get /* @get */(a /* @matrix */, 0); }
+---
+bindings
+===
+int f /* =function */() { return 1; }
+int main /* =main */() {
+    int f /* =local */ = 2;
+    return f /* @function */() + f /* @local */;
+}
+---
+bindings

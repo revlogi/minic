@@ -1,0 +1,142 @@
+===
+int f() {
+    if (a <= b || a > b)
+        return 1;
+}
+---
+(func int f (params) (block (if (|| (<= a b) (> a b)) (return 1))))
+===
+const int n = 2, m = n + 1;
+int x, a[2][n] = {{1, 2}, {}};
+---
+(const (def n 2) (def m (+ n 1)))
+(var (def x) (def a (dims 2 n) (list (list 1 2) (list))))
+===
+void f(int a[][3], int i) {
+    a[f(i + 1)][i] = 2;
+    f();
+    return;
+}
+---
+(func void f (params (array a 3) i) (block (= ([ ([ a (call f (+ i 1))) i) 2) (expr (call f)) (return)))
+===
+int f() {
+    if (a || b && c == d < e + f * g)
+        if (x)
+            return 1;
+        else
+            ;
+}
+---
+(func int f (params) (block (if (|| a (&& b (== c (< d (+ e (* f g)))))) (if x (return 1) (expr)))))
+===
+void f() {
+    while (i >= 1) {
+        if (i != 2)
+            continue;
+        break;
+    }
+}
+---
+(func void f (params) (block (while (>= i 1) (block (if (!= i 2) (continue)) (break)))))
+===
+int x;
+int f(int a[]) {
+    a[x] + 1;
+    a[x] = f(a);
+    return a[x];
+}
+---
+(var (def x))
+(func int f (params (array a)) (block (expr (+ ([ a x) 1)) (= ([ a x) (call f a)) (return ([ a x))))
+===
+void f() {
+    if (a < b <= c == d != e) { if (x) ; }
+    else while (y) y = y - 1;
+}
+---
+(func void f (params) (block (if (!= (== (<= (< a b) c) d) e) (block (if x (expr))) (while y (= y (- y 1))))))
+===
+---
+error 1:1: 'int' in declaration
+===
+int
+---
+error 1:4: variable name
+===
+int a
+---
+error 1:6: ';' after declaration
+===
+const int a;
+---
+error 1:12: '=' after constant
+===
+int f(int a[2]) {}
+---
+error 1:13: first array parameter dimension
+===
+void f() {
+---
+error 1:11: '}' after block
+===
+int a[] = {};
+---
+error 1:7: Expect expression
+===
+int a = {1,};
+---
+error 1:12: Expect expression
+===
+int main() {
+    (a) = 1;
+}
+---
+error 2:9: Invalid assignment target
+===
+int main() {
+    a + b = 1;
+}
+---
+error 2:11: Invalid assignment target
+===
+int main() {
+    f() = 1;
+}
+---
+error 2:9: Invalid assignment target
+===
+int main() {
+    a = b = c;
+}
+---
+error 2:11: ';' after assignment
+===
+int main() {
+    return a < b;
+}
+---
+error 2:14: ';' after return value
+===
+int main() {
+    if ((a < b))
+        ;
+}
+---
+error 2:12: ')' after expression
+===
+int main() {
+    if (a)
+}
+---
+error 3:1: Expect expression
+===
+int main() {
+    break
+}
+---
+error 3:1: ';' after 'break'
+===
+int f();
+---
+error 1:8: '{' before function body
