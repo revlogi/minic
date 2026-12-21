@@ -16,33 +16,36 @@ data Located a = Located
   deriving (Show, Eq)
 
 type Name = Located String
-type Expr = Located ExprKind
-type Stmt = Located StmtKind
+newtype SymbolId = SymbolId Int deriving (Show, Eq)
+type Binding = Located SymbolId
 
-newtype Program = Program (NonEmpty TopLevel)
+type ParsedProgram = Program Name
+type ResolvedProgram = Program Binding
+
+-- Only the representation of identifiers changes during resolution.
+newtype Program n = Program (NonEmpty (TopLevel n))
   deriving (Show, Eq)
 
-data TopLevel
-  = Global Decl
-  | Function FuncDef
+data TopLevel n
+  = Global (Decl n)
+  | Function (FuncDef n)
   deriving (Show, Eq)
 
-data FuncDef = FuncDef
+data FuncDef n = FuncDef
   { retTypeLoc :: SourceLocation
   , retType :: FuncType
-  , name :: Name
-  , params :: [Param]
-  , body :: [BlockItem]
+  , name :: n
+  , params :: [Param n]
+  , body :: [BlockItem n]
   }
   deriving (Show, Eq)
 
-data Param
-  = ScalarParam BType Name
-  | ArrayParam BType Name [Expr]
+data Param n
+  = ScalarParam BType n
+  | ArrayParam BType n [Expr n]
   deriving (Show, Eq)
 
--- Assignment targets keep their own identifier outside Expr.
-data LVal = LVal Name [Expr]
+data LVal n = LVal n [Expr n]
   deriving (Show, Eq)
 
 data UnaryOp = Pos | Neg | Not
@@ -54,55 +57,51 @@ data BinaryOp
   | And | Or
   deriving (Show, Eq)
 
--- The enclosing Expr locates the literal, identifier, or operator.
-data ExprKind
+type Expr n = Located (ExprKind n)
+
+data ExprKind n
   = IntLit String
-  | LValExpr String [Expr]
-  | Call String [Expr]
-  | Unary UnaryOp Expr
-  | Binary BinaryOp Expr Expr
+  | LValExpr (LVal n)
+  | Call n [Expr n]
+  | Unary UnaryOp (Expr n)
+  | Binary BinaryOp (Expr n) (Expr n)
   deriving (Show, Eq)
 
--- Array initialization
-data InitVal
-  = InitExpr Expr
-  | InitList [InitVal]
+data InitVal n
+  = InitExpr (Expr n)
+  | InitList [InitVal n]
   deriving (Show, Eq)
 
--- First token of the statement, except assignments point to '='.
-data StmtKind
-  = Assign LVal Expr
-  | ExprStmt (Maybe Expr)
-  | Block [BlockItem]
-  | If Expr Stmt (Maybe Stmt)
-  | While Expr Stmt
+type Stmt n = Located (StmtKind n)
+
+data StmtKind n
+  = Assign (LVal n) (Expr n)
+  | ExprStmt (Maybe (Expr n))
+  | Block [BlockItem n]
+  | If (Expr n) (Stmt n) (Maybe (Stmt n))
+  | While (Expr n) (Stmt n)
   | Break
   | Continue
-  | Return (Maybe Expr)
+  | Return (Maybe (Expr n))
   deriving (Show, Eq)
 
-data BlockItem
-  = BlockDecl Decl
-  | BlockStmt Stmt
+data BlockItem n
+  = BlockDecl (Decl n)
+  | BlockStmt (Stmt n)
   deriving (Show, Eq)
 
-data Decl
-  = ConstDecl BType (NonEmpty (Def InitVal))
-  | VarDecl BType (NonEmpty (Def (Maybe InitVal)))
+data Decl n
+  = ConstDecl BType (NonEmpty (Def n (InitVal n)))
+  | VarDecl BType (NonEmpty (Def n (Maybe (InitVal n))))
   deriving (Show, Eq)
 
-data Def a = Def
-  { var :: Name
-  , dims :: [Expr]
-  , initializer :: a
+data Def n init = Def
+  { var :: n
+  , dims :: [Expr n]
+  , initializer :: init
   }
   deriving (Show, Eq)
 
-data BType
-  = TInt
-  deriving (Show, Eq)
+data BType = TInt deriving (Show, Eq)
 
-data FuncType
-  = Void
-  | Returns BType
-  deriving (Show, Eq)
+data FuncType = Void | Returns BType deriving (Show, Eq)

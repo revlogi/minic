@@ -1,16 +1,21 @@
+#include <clocale>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <string>
 #include <string_view>
 
+#include "minic/frontend/Diagnostic.hpp"
 #include "minic/frontend/Lexer.hpp"
 #include "minic/frontend/Parser.hpp"
+#include "minic/sema/Sema.hpp"
 
 int main(int argc, char** argv) {
     std::string_view mode = argc == 3 ? argv[1] : "";
-    if (mode != "--dump-tokens" && mode != "--dump-ast") {
-        std::cerr << "usage: minic (--dump-tokens | --dump-ast) <file.sy | ->\n";
+    if (mode != "--dump-tokens" && mode != "--dump-ast" && mode != "--check" &&
+        mode != "--dump-symbols") {
+        std::cerr << "usage: minic (--dump-tokens | --dump-ast | --check | --dump-symbols) "
+                     "<file.sy | ->\n";
         return 2;
     }
 
@@ -40,6 +45,11 @@ int main(int argc, char** argv) {
 
     try {
         auto tokens = minic::tokenize(source);
+        if (mode == "--check" || mode == "--dump-symbols") {
+            auto info = minic::analyze(minic::parse(tokens));
+            if (mode == "--dump-symbols") std::cout << minic::dumpSymbols(info);
+            return 0;
+        }
         if (mode == "--dump-ast") {
             std::cout << minic::dumpAst(minic::parse(tokens)) << '\n';
             return 0;
@@ -48,13 +58,9 @@ int main(int argc, char** argv) {
             std::cout << token.loc.line << ':' << token.loc.column << '\t'
                       << minic::tokenName(token.kind) << '\t' << token.lexeme << '\n';
         }
-    } catch (const minic::ParseError& error) {
-        std::cerr << path << ':' << error.loc.line << ':' << error.loc.column
-                  << ": error: " << error.what() << '\n';
-        return 1;
-    } catch (const minic::LexError& error) {
-        std::cerr << path << ':' << error.loc.line << ':' << error.loc.column
-                  << ": error: " << error.what() << '\n';
+    } catch (const minic::SourceError& error) {
+        std::setlocale(LC_CTYPE, "");
+        std::cerr << minic::formatDiagnostic(path, source, error.loc, error.what());
         return 1;
     }
 }

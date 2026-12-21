@@ -68,7 +68,6 @@ struct Printer {
 
     void print(const Expr& expr) { print(expr.node); }
     void print(const IntLit& literal) { out += literal.value; }
-    void print(const LValExpr& var) { printLVal(var.name, var.indices); }
     void print(const LVal& var) { printLVal(var.name.text, var.indices); }
     void printLVal(const std::string& name, const std::vector<Expr>& indices) {
         for (std::size_t i = 0; i < indices.size(); ++i) out += "([ ";
@@ -79,7 +78,7 @@ struct Printer {
         }
     }
     void print(const Call& call) {
-        out += "(call " + call.name;
+        out += "(call " + call.name.text;
         children(call.args);
         out += ')';
     }

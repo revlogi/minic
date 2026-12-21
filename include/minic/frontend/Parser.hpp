@@ -1,17 +1,14 @@
 #pragma once
 
-#include <stdexcept>
-
 #include "minic/frontend/AST.hpp"
+#include "minic/frontend/Diagnostic.hpp"
 #include "minic/frontend/Token.hpp"
 
 namespace minic {
 
-class ParseError : public std::runtime_error {
+class ParseError : public SourceError {
 public:
-    ParseError(SourceLocation loc, const std::string& message)
-        : std::runtime_error(message), loc(loc) {}
-    SourceLocation loc;
+    using SourceError::SourceError;
 };
 
 // Both entry points consume a complete token stream from tokenize(), including Eof.

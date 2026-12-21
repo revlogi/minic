@@ -1,7 +1,7 @@
 BUILD ?= build
 FILE ?= examples/sum.sy
 
-.PHONY: build test tokens ast clean
+.PHONY: build test tokens ast check symbols clean
 build:
 	@cmake -S . -B $(BUILD) -DCMAKE_BUILD_TYPE=Debug
 	@cmake --build $(BUILD) --parallel
@@ -14,6 +14,12 @@ tokens: build
 
 ast: build
 	@$(BUILD)/minic --dump-ast "$(FILE)"
+
+check: build
+	@$(BUILD)/minic --check "$(FILE)"
+
+symbols: build
+	@$(BUILD)/minic --dump-symbols "$(FILE)"
 
 clean:
 	cmake --build $(BUILD) --target clean

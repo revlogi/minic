@@ -9,12 +9,16 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
-add_library(minic_frontend src/frontend/Lexer.cpp src/frontend/Parser.cpp src/frontend/AST.cpp)
+add_library(minic_frontend src/frontend/Lexer.cpp src/frontend/Parser.cpp src/frontend/AST.cpp
+                           src/frontend/Diagnostic.cpp)
 target_include_directories(minic_frontend PUBLIC include)
 target_compile_features(minic_frontend PUBLIC cxx_std_17)
 
+add_library(minic_sema src/sema/Sema.cpp)
+target_link_libraries(minic_sema PUBLIC minic_frontend)
+
 add_executable(minic src/main.cpp)
-target_link_libraries(minic PRIVATE minic_frontend)
+target_link_libraries(minic PRIVATE minic_sema)
 
 include(CTest)
 if(BUILD_TESTING)

@@ -236,13 +236,12 @@ private:
         auto expr = expression();
         if (match(K::Assign)) {
             auto equalsLoc = previous().loc;
-            auto* target = std::get_if<LValExpr>(&expr.node);
+            auto* target = std::get_if<LVal>(&expr.node);
             if (!startsWithName || !target)
                 throw ParseError(equalsLoc, "Invalid assignment target.");
-            LVal lhs{{expr.loc, std::move(target->name)}, std::move(target->indices)};
             auto value = expression();
             consume(K::Semicolon, "Expect ';' after assignment.");
-            return {equalsLoc, Assign{std::move(lhs), std::move(value)}};
+            return {equalsLoc, Assign{std::move(*target), std::move(value)}};
         }
         consume(K::Semicolon, "Expect ';' after expression.");
         return {loc, ExprStmt{std::move(expr)}};
@@ -269,8 +268,8 @@ private:
         if (match(K::Integer)) return {previous().loc, IntLit{previous().lexeme}};
         if (match(K::Identifier)) {
             const auto& name = previous();
-            if (match(K::LParen)) return {name.loc, finishCall(name.lexeme)};
-            return {name.loc, LValExpr{name.lexeme, dimensions()}};
+            if (match(K::LParen)) return {name.loc, finishCall({name.loc, name.lexeme})};
+            return {name.loc, LVal{{name.loc, name.lexeme}, dimensions()}};
         }
         if (match(K::LParen)) {
             auto expr = expression();
@@ -284,7 +283,7 @@ private:
         throw ParseError(peek().loc, "Expect expression.");
     }
 
-    Call finishCall(const std::string& name) {
+    Call finishCall(Name name) {
         std::vector<Expr> args;
         if (!check(K::RParen)) {
             do {
@@ -292,7 +291,7 @@ private:
             } while (match(K::Comma));
         }
         consume(K::RParen, "Expect ')' after arguments.");
-        return {name, std::move(args)};
+        return {std::move(name), std::move(args)};
     }
 
     Name consumeName(const char* message) {

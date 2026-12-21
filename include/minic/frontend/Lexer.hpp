@@ -1,18 +1,16 @@
 #pragma once
 
-#include <stdexcept>
 #include <string_view>
 #include <vector>
 
+#include "minic/frontend/Diagnostic.hpp"
 #include "minic/frontend/Token.hpp"
 
 namespace minic {
 
-class LexError : public std::runtime_error {
+class LexError : public SourceError {
 public:
-    LexError(SourceLocation loc, const std::string& message)
-        : std::runtime_error(message), loc(loc) {}
-    SourceLocation loc;
+    using SourceError::SourceError;
 };
 
 // Integer SysY. The last token is always Eof, even for empty input.
