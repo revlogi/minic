@@ -8,7 +8,7 @@
 #include "minic/frontend/Diagnostic.hpp"
 #include "minic/frontend/Lexer.hpp"
 #include "minic/frontend/Parser.hpp"
-#include "minic/sema/Sema.hpp"
+#include "minic/frontend/Resolver.hpp"
 
 int main(int argc, char** argv) {
     std::string_view mode = argc == 3 ? argv[1] : "";
@@ -46,7 +46,7 @@ int main(int argc, char** argv) {
     try {
         auto tokens = minic::tokenize(source);
         if (mode == "--check" || mode == "--dump-symbols") {
-            auto info = minic::analyze(minic::parse(tokens));
+            auto info = minic::resolve(minic::parse(tokens));
             if (mode == "--dump-symbols") std::cout << minic::dumpSymbols(info);
             return 0;
         }

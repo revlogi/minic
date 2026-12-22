@@ -58,7 +58,7 @@ int f(int x) {
 EOF
 ```
 
-[Resolver](src/sema/Sema.cpp) 把 `Ast<Name>` 转成 `Ast<Binding>`。树的结构不变，每个名字都带上对应声明的 `SymbolId`。
+[Resolver](src/frontend/Resolver.cpp) 的 `resolve` 把 `Ast<Name>` 转成 `Ast<Binding>`，并在 [Resolution](include/minic/frontend/Resolver.hpp) 中一起返回解析后的程序、符号表和名字出现记录。树的结构不变，每个名字都带上对应声明的 `SymbolId`。
 
 `Decl` 是 `std::variant<ConstDecl, VarDecl>`。`resolveDecl` 用 `std::visit` 配合函数重载分派：
 
@@ -86,10 +86,10 @@ return withScope([&] { return resolveBlock(block); });
 | ----------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | [lexer.txt](tests/cases/lexer.txt)                                      | 空格分隔的 Token 名称（含 `Eof`），或 `error 字节偏移 行:列`      |
 | [expr.txt](tests/cases/expr.txt) / [parser.txt](tests/cases/parser.txt) | 表达式 / 完整程序的 S-expression 快照，或 `error 行:列: 诊断片段` |
-| [sema.txt](tests/cases/sema.txt)                                        | `ok` 或 `error 行:列: 诊断片段`，只检查名字绑定                   |
+| [resolver.txt](tests/cases/resolver.txt)                                | `ok` 或 `error 行:列: 诊断片段`，只检查名字绑定                   |
 | [bindings.txt](tests/cases/bindings.txt)                                | 源码内标注声明和引用，分隔线后写 `bindings`                       |
 
-例如，`sema.txt` 只匹配本阶段的首个错误，行列从用例源码的 `1:1` 开始：
+例如，`resolver.txt` 只匹配本阶段的首个错误，行列从用例源码的 `1:1` 开始：
 
 ```text
 ===
@@ -113,4 +113,4 @@ bindings
 
 每个标识符后只放一个标记。标签由字母、数字或下划线组成，声明标签不能重复。单跑绑定测试用 `./build/bindings_test tests/cases/bindings.txt`。
 
-语法快照不会自动更新。修改文法后，先核对失败输出中的 `AST:`，再手动修改 `---` 后的预期并检查 `git diff -- tests/cases`。Token 原文和跨度测试见 [LexerTest.cpp](tests/LexerTest.cpp)，解析后 AST 中的绑定检查见 [SemaTest.cpp](tests/SemaTest.cpp)。
+语法快照不会自动更新。修改文法后，先核对失败输出中的 `AST:`，再手动修改 `---` 后的预期并检查 `git diff -- tests/cases`。Token 原文和跨度测试见 [LexerTest.cpp](tests/LexerTest.cpp)，解析后 AST 中的绑定检查见 [ResolverTest.cpp](tests/ResolverTest.cpp)。

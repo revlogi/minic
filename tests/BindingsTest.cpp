@@ -4,7 +4,7 @@
 #include "Cases.hpp"
 #include "minic/frontend/Lexer.hpp"
 #include "minic/frontend/Parser.hpp"
-#include "minic/sema/Sema.hpp"
+#include "minic/frontend/Resolver.hpp"
 
 namespace {
 using namespace minic;
@@ -33,7 +33,7 @@ std::string_view marker(std::string_view source, const Token& token, const Token
 void checkBindings(std::string_view source, std::string_view expected) {
     if (expected != "bindings") throw std::runtime_error("expected 'bindings' after ---");
     auto tokens = tokenize(source);
-    auto info = analyze(parse(tokens));
+    auto info = resolve(parse(tokens));
     std::map<std::size_t, Binding> actual;
     for (auto binding : info.occurrences) {
         if (!actual.emplace(binding.loc.offset, binding).second)

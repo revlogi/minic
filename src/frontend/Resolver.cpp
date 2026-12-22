@@ -1,4 +1,4 @@
-#include "minic/sema/Sema.hpp"
+#include "minic/frontend/Resolver.hpp"
 
 #include <algorithm>
 #include <sstream>
@@ -22,7 +22,7 @@ constexpr std::string_view symbolKindName(SymbolKind kind) {
 
 class Resolver {
 public:
-    SemanticInfo run(const Program& program) {
+    Resolution run(const Program& program) {
         for (const auto& item : program) result.program.push_back(resolveTopLevel(item));
         return std::move(result);
     }
@@ -35,7 +35,7 @@ private:
     };
     using Scope = std::unordered_map<std::string, Entry>;
     std::vector<Scope> scopes{1};  // Global scope, then one scope per nested block.
-    SemanticInfo result;
+    Resolution result;
 
     template <typename F>
     auto withScope(F body) {
@@ -228,9 +228,9 @@ private:
 };
 }  // namespace
 
-SemanticInfo analyze(const Program& program) { return Resolver{}.run(program); }
+Resolution resolve(const Program& program) { return Resolver{}.run(program); }
 
-std::string dumpSymbols(const SemanticInfo& info) {
+std::string dumpSymbols(const Resolution& info) {
     std::ostringstream out;
     for (SymbolId id = 0; id < info.symbols.size(); ++id) {
         const auto& name = info.symbols[id];

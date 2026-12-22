@@ -7,13 +7,9 @@
 #include <vector>
 
 #include "minic/frontend/SourceLocation.hpp"
+#include "minic/frontend/Symbol.hpp"
 
 namespace minic {
-
-struct Name {
-    SourceLocation loc;
-    std::string text;
-};
 
 enum class UnaryOp { Pos, Neg, Not };
 enum class BinaryOp { Add, Sub, Mul, Div, Mod, Gt, Lt, Gte, Lte, Eq, Ne, And, Or };
@@ -138,6 +134,11 @@ using Param = ParsedAst::Param;
 using FuncDef = ParsedAst::FuncDef;
 using TopLevel = ParsedAst::TopLevel;
 using Program = ParsedAst::Program;
+
+using ResolvedAst = Ast<Binding>;
+using ResolvedExpr = ResolvedAst::Expr;
+using ResolvedStmt = ResolvedAst::Stmt;
+using ResolvedProgram = ResolvedAst::Program;
 
 std::string dumpAst(const Expr& expr);
 std::string dumpAst(const Program& program);

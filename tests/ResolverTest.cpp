@@ -5,7 +5,7 @@
 #include "Cases.hpp"
 #include "minic/frontend/Lexer.hpp"
 #include "minic/frontend/Parser.hpp"
-#include "minic/sema/Sema.hpp"
+#include "minic/frontend/Resolver.hpp"
 
 namespace {
 using namespace minic;
@@ -14,7 +14,7 @@ void check(bool ok, const char* message) {
     if (!ok) throw std::runtime_error(message);
 }
 
-SemanticInfo run(std::string_view source) { return analyze(parse(tokenize(source))); }
+Resolution run(std::string_view source) { return resolve(parse(tokenize(source))); }
 
 void checkCase(std::string_view source, std::string_view expected) {
     try {
@@ -62,7 +62,7 @@ void arrayBindings() {
     // Synthetic nodes may share a source location. Their bindings must not alias.
     auto tokens = tokenize("const int x=2,y=3; int main(){return x+y;}");
     for (auto& token : tokens) token.loc.offset = 0;
-    auto synthetic = analyze(parse(tokens));
+    auto synthetic = resolve(parse(tokens));
     const auto& sum = returned(std::get<R::FuncDef>(synthetic.program.back()).body);
     const auto& operands = std::get<R::Binary>(sum.node);
     check(std::get<R::LVal>(operands.lhs->node).name.id !=
@@ -87,7 +87,7 @@ void arrayBindings() {
 
 int main(int argc, char** argv) {
     try {
-        if (argc != 2) throw std::runtime_error("usage: sema_test CASES");
+        if (argc != 2) throw std::runtime_error("usage: resolver_test CASES");
         bindingTests();
         arrayBindings();
         return tests::runCases(argv[1], checkCase) ? 0 : 1;
