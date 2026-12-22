@@ -79,14 +79,15 @@ private:
         return std::visit([&](const auto& node) { return resolveTopLevelNode(node); }, item);
     }
 
-    R::TopLevel resolveTopLevelNode(const Decl& decl) { return resolveDecl(decl); }
+    R::TopLevel resolveTopLevelNode(const ConstDecl& decl) { return resolveDeclNode(decl); }
+    R::TopLevel resolveTopLevelNode(const VarDecl& decl) { return resolveDeclNode(decl); }
     R::TopLevel resolveTopLevelNode(const FuncDef& fn) { return resolveFunction(fn); }
 
     R::Decl resolveDecl(const Decl& decl) {
-        return std::visit([&](const auto& node) { return resolveDeclNode(node); }, decl);
+        return std::visit([&](const auto& node) -> R::Decl { return resolveDeclNode(node); }, decl);
     }
 
-    R::Decl resolveDeclNode(const ConstDecl& decl) {
+    R::ConstDecl resolveDeclNode(const ConstDecl& decl) {
         R::ConstDecl defs;
         for (const auto& def : decl) {
             auto dims = resolveExprs(def.dims);
@@ -97,7 +98,7 @@ private:
         }
         return defs;
     }
-    R::Decl resolveDeclNode(const VarDecl& decl) {
+    R::VarDecl resolveDeclNode(const VarDecl& decl) {
         R::VarDecl defs;
         for (const auto& def : decl) {
             auto dims = resolveExprs(def.dims);
@@ -213,7 +214,7 @@ private:
     R::LVal resolveLVal(const LVal& var) {
         return {lookup(var.name, SymbolKind::Variable), resolveExprs(var.indices)};
     }
-    IntLit resolveExprNode(const IntLit& lit) { return lit; }
+    R::IntLit resolveExprNode(const IntLit& lit) { return {lit.value}; }
     R::LVal resolveExprNode(const LVal& var) { return resolveLVal(var); }
     R::Call resolveExprNode(const Call& call) {
         return {lookup(call.name, SymbolKind::Function), resolveExprs(call.args)};

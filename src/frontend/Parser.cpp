@@ -103,7 +103,7 @@ private:
             (check(K::KwInt) && peek(1).kind == K::Identifier && peek(2).kind == K::LParen)) {
             return function();
         }
-        return declaration();
+        return declaration<TopLevel>();
     }
 
     FuncDef function() {
@@ -130,7 +130,9 @@ private:
         return ArrayParam{std::move(name), dimensions()};
     }
 
-    Decl declaration() {
+    // Parsed global and local definitions share syntax but belong to different variants.
+    template <typename Result>
+    Result declaration() {
         bool isConst = match(K::KwConst);
         consume(K::KwInt, "Expect 'int' in declaration.");
         ConstDecl constants;
@@ -179,7 +181,7 @@ private:
         Block result;
         while (!check(K::RBrace) && !isEnd()) {
             if (check(K::KwConst) || check(K::KwInt)) {
-                result.items.push_back({declaration()});
+                result.items.push_back({declaration<Decl>()});
             } else {
                 result.items.push_back({statement()});
             }

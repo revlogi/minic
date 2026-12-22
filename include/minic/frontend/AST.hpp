@@ -1,29 +1,42 @@
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
+#include <type_traits>
+#include <utility>
 #include <variant>
 #include <vector>
 
 #include "minic/frontend/SourceLocation.hpp"
 #include "minic/frontend/Symbol.hpp"
+#include "minic/frontend/Type.hpp"
 
 namespace minic {
 
 enum class UnaryOp { Pos, Neg, Not };
 enum class BinaryOp { Add, Sub, Mul, Div, Mod, Gt, Lt, Gte, Lte, Eq, Ne, And, Or };
 enum class FuncType { Int, Void };
-struct IntLit {
-    std::string value;  // Preserve original spelling until semantic analysis.
-};
+enum class Pass { Parsed, Resolved, Typed };
 struct Break {};
 struct Continue {};
 
-// All recursive edges stay in the same phase, including dimensions and initializers.
-template <typename Identifier>
+template <Pass P>
 struct Ast {
     struct Expr;
+    struct InitVal;
+
+    // Trees That Grow: only these five fields vary by pass (see docs/AST.hs).
+    using Identifier = std::conditional_t<P == Pass::Parsed, Name, Binding>;
+    using Literal = std::conditional_t<P == Pass::Typed, std::int32_t, std::string>;
+    using ExprType = std::conditional_t<P == Pass::Typed, Type, std::monostate>;
+    using Dim = std::conditional_t<P == Pass::Typed, std::int32_t, Expr>;
+    using ConstInit = std::conditional_t<P == Pass::Typed, ConstValue, InitVal>;
+
+    struct IntLit {
+        Literal value;
+    };
     struct LVal {
         Identifier name;
         std::vector<Expr> indices;
@@ -44,6 +57,11 @@ struct Ast {
     struct Expr {
         SourceLocation loc;
         ExprKind node;
+        ExprType type;
+
+        // Only the untyped passes can omit the annotation: Type has no default.
+        Expr(SourceLocation loc, ExprKind node, ExprType type = {})
+            : loc(loc), node(std::move(node)), type(std::move(type)) {}
     };
     struct InitVal {
         std::variant<Expr, std::vector<InitVal>> node;
@@ -51,10 +69,10 @@ struct Ast {
     template <typename Initializer>
     struct Def {
         Identifier name;
-        std::vector<Expr> dims;
+        std::vector<Dim> dims;
         Initializer initializer;
     };
-    using ConstDecl = std::vector<Def<InitVal>>;
+    using ConstDecl = std::vector<Def<ConstInit>>;
     using VarDecl = std::vector<Def<std::optional<InitVal>>>;
     using Decl = std::variant<ConstDecl, VarDecl>;
 
@@ -94,7 +112,7 @@ struct Ast {
     };
     struct ArrayParam {
         Identifier name;
-        std::vector<Expr> trailingDims;  // First [] is implicit.
+        std::vector<Dim> trailingDims;  // First [] is implicit.
     };
     using Param = std::variant<ScalarParam, ArrayParam>;
     struct FuncDef {
@@ -104,11 +122,14 @@ struct Ast {
         std::vector<Param> params;
         Block body;
     };
-    using TopLevel = std::variant<Decl, FuncDef>;
+    using GlobalConst = ConstDecl;
+    using GlobalVar = std::vector<Def<std::optional<ConstInit>>>;
+    using TopLevel = std::variant<GlobalConst, GlobalVar, FuncDef>;
     using Program = std::vector<TopLevel>;
 };
 
-using ParsedAst = Ast<Name>;
+using ParsedAst = Ast<Pass::Parsed>;
+using IntLit = ParsedAst::IntLit;
 using Expr = ParsedAst::Expr;
 using LVal = ParsedAst::LVal;
 using Call = ParsedAst::Call;
@@ -135,10 +156,15 @@ using FuncDef = ParsedAst::FuncDef;
 using TopLevel = ParsedAst::TopLevel;
 using Program = ParsedAst::Program;
 
-using ResolvedAst = Ast<Binding>;
+using ResolvedAst = Ast<Pass::Resolved>;
 using ResolvedExpr = ResolvedAst::Expr;
 using ResolvedStmt = ResolvedAst::Stmt;
 using ResolvedProgram = ResolvedAst::Program;
+
+using TypedAst = Ast<Pass::Typed>;
+using TypedExpr = TypedAst::Expr;
+using TypedStmt = TypedAst::Stmt;
+using TypedProgram = TypedAst::Program;
 
 std::string dumpAst(const Expr& expr);
 std::string dumpAst(const Program& program);

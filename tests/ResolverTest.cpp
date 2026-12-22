@@ -37,7 +37,7 @@ const ResolvedExpr& returned(const R::Block& block) {
 void bindingTests() {
     std::string src = "int x; int main(){int x=1; {int x=2; x=x+1;} return x;}";
     const auto info = run(src);
-    auto global = variables(std::get<R::Decl>(info.program.at(0))).front().name.id;
+    auto global = std::get<R::GlobalVar>(info.program.at(0)).front().name.id;
     const auto& body = std::get<R::FuncDef>(info.program.at(1)).body;
     auto local = variables(std::get<R::Decl>(body.items.at(0).node)).front().name.id;
     const auto& block = std::get<R::Block>(std::get<ResolvedStmt>(body.items.at(1).node).node);
@@ -70,7 +70,7 @@ void arrayBindings() {
           "distinct names at the same location share a binding");
 
     auto info = run("const int n=2, a[n]={n}; int f(int i){return a[i];}");
-    const auto& defs = std::get<R::ConstDecl>(std::get<R::Decl>(info.program.front()));
+    const auto& defs = std::get<R::GlobalConst>(info.program.front());
     const auto& a = defs.at(1);
     const auto& list = std::get<std::vector<R::InitVal>>(a.initializer.node);
     const auto& init = std::get<R::Expr>(list.front().node);

@@ -58,12 +58,12 @@ int f(int x) {
 EOF
 ```
 
-[Resolver](src/frontend/Resolver.cpp) 的 `resolve` 把 `Ast<Name>` 转成 `Ast<Binding>`，并在 [Resolution](include/minic/frontend/Resolver.hpp) 中一起返回解析后的程序、符号表和名字出现记录。树的结构不变，每个名字都带上对应声明的 `SymbolId`。
+[Resolver](src/frontend/Resolver.cpp) 的 `resolve` 把 `Ast<Pass::Parsed>` 转成 `Ast<Pass::Resolved>`，并在 [Resolution](include/minic/frontend/Resolver.hpp) 中一起返回解析后的程序、符号表和名字出现记录。树的结构不变，每个名字都带上对应声明的 `SymbolId`。
 
-`Decl` 是 `std::variant<ConstDecl, VarDecl>`。`resolveDecl` 用 `std::visit` 配合函数重载分派：
+顶层声明和块内声明共用 `resolveDeclNode`。块内的 `Decl` 是 `std::variant<ConstDecl, VarDecl>`，`resolveDecl` 用 `std::visit` 配合函数重载分派：
 
 ```cpp
-return std::visit([&](const auto& node) { return resolveDeclNode(node); }, decl);
+return std::visit([&](const auto& node) -> R::Decl { return resolveDeclNode(node); }, decl);
 ```
 
 上例中的 `const int` 走 `ConstDecl` 重载。每个名字先 `declare`，解析完初始化器再 `define`。因此 `b` 可以引用 `a`，而 `a` 不能引用自己。
