@@ -62,8 +62,10 @@ type TypedProgram = Program 'Typed
 
 newtype Program (p :: Pass) = Program (NonEmpty (TopLevel p))
 
+-- Global initializers must be constant. Nothing denotes implicit zero initialization.
 data TopLevel p
-  = Global (Decl p)
+  = GlobalConst BType (NonEmpty (Def p (XConstInit p)))
+  | GlobalVar BType (NonEmpty (Def p (Maybe (XConstInit p))))
   | Function (FuncDef p)
 
 data FuncDef p = FuncDef

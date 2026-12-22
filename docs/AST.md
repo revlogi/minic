@@ -14,19 +14,17 @@
 | `XIntLit`    | `String`          | `String`            | `Int32`      | 词法阶段保留原文，类型阶段求值  |
 | `XExpr`      | `()`              | `()`                | `Type`       | 为每个表达式附上语义类型        |
 | `XDim`       | `Expr 'Parsed`    | `Expr 'Resolved`    | `Int32`      | 数组声明和数组形参的维度        |
-| `XConstInit` | `InitVal 'Parsed` | `InitVal 'Resolved` | `ConstValue` | `const` 声明的编译期初值        |
+| `XConstInit` | `InitVal 'Parsed` | `InitVal 'Resolved` | `ConstValue` | 常量和全局变量的编译期初值        |
 
 几点约定：
 
 - **语法类型与语义类型分离**：`BType` 和 `FuncType` 只描述源码写法；语义分析引入 `Type`（`IntType`、`VoidType`、`ArrayType`、`PointerType`、`FunctionType`），用来表示数组降维、参数退化等语义结果。
-- **只在必需处替换为常量值**：不在每个 `Expr` 上缓存 `Maybe Int32`，避免混淆语言要求的 `ConstExp` 与优化性质的常量折叠。数组维度（`Def.dims`、`ArrayParam`）和 `ConstDecl` 初值直接在 `Typed` 阶段收口为 `Int32` 与 `ConstValue`。
+- **只在必需处替换为常量值**：不在每个 `Expr` 上缓存 `Maybe Int32`，避免混淆语言要求的 `ConstExp` 与优化性质的常量折叠。在 `Typed` 阶段，数组维度（`Def.dims`、`ArrayParam`）求值为 `Int32`，常量和全局变量的显式初值求值为 `ConstValue`。
 - **数组形参维度也是常量**：SysY 不支持变长数组，`void f(int a[][3][4])` 中除省略的第一维外，其余维度均按 `XDim` 在编译期求值为正整数。
 
-## 已知边界与待定项
+## 全局声明与局部声明
 
-### 全局 `VarDecl` 的初值
-
-SysY 中全局变量没有运行时初始化阶段，进入 `main` 前就必须确定静态初始值（未写初值则默认全零初始化）。因此全局 `VarDecl` 的初值在语义上与 `ConstDecl` 一样，必须是编译期常量表达式：
+SysY 中全局变量没有运行时初始化阶段，进入 `main` 前就必须确定静态初始值（未写初值则默认全零初始化）。因此，全局变量与常量一样，显式初值必须能在编译期求值：
 
 ```c
 const int N = 10;
@@ -34,10 +32,18 @@ int a = N * 2;      // 合法：编译期可求值
 int b = a;          // 非法：a 不是 const
 ```
 
-目前 `TopLevel` 中的 `Global (Decl p)` 与局部声明共用了同一个 `Decl p`，导致 `Typed` 阶段下 `ConstDecl` 的初值已是 `ConstValue`，而全局 `VarDecl` 仍是 `Maybe (InitVal 'Typed)`。后续实现 `Typed` 时可二选一：
+`TopLevel p` 用 `GlobalConst` 和 `GlobalVar` 表示全局声明，`Decl p` 只用于块内声明。两者共用 `Def p init`，通过 `init` 区分初值能否省略、是否必须在编译期求值：
 
-1. 将顶层拆为 `GlobalConst` / `GlobalVar`，让全局 `VarDecl` 的初值直接复用 `Maybe (XConstInit p)`，由类型系统保证已求值；
-2. 保持 `Global (Decl p)` 不变，在语义分析阶段检查全局初值的常量性，并将求值后的 `ConstValue` 存入符号表。
+| 声明 | `Def` 的 `init` 参数 | `Typed` 阶段的初值类型 |
+| --- | --- | --- |
+| 全局常量 `GlobalConst` | `XConstInit p` | `ConstValue` |
+| 全局变量 `GlobalVar` | `Maybe (XConstInit p)` | `Maybe ConstValue` |
+| 局部常量 `ConstDecl` | `XConstInit p` | `ConstValue` |
+| 局部变量 `VarDecl` | `Maybe (InitVal p)` | `Maybe (InitVal 'Typed)` |
+
+`Nothing` 在 `GlobalVar` 中表示隐式零初始化，在 `VarDecl` 中则表示未初始化。只有局部变量在 `Typed` 阶段仍保留初始化表达式或列表，供运行时求值。
+
+## 已知边界与待定项
 
 ### `-2147483648`（`INT32_MIN`）的处理
 
