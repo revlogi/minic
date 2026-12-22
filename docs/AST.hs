@@ -1,107 +1,157 @@
+{-# LANGUAGE DataKinds #-}
+{-# LANGUAGE TypeFamilies #-}
+
 module AST where
 
+import Data.Int (Int32)
 import Data.List.NonEmpty (NonEmpty)
 
 data SourceLocation = SourceLocation
-  { offset :: Int
-  , line :: Int
-  , column :: Int
+  { offset :: Int,
+    line :: Int,
+    column :: Int
   }
-  deriving (Show, Eq)
 
 data Located a = Located
-  { loc :: SourceLocation
-  , node :: a
+  { loc :: SourceLocation,
+    node :: a
   }
-  deriving (Show, Eq)
 
 type Name = Located String
-newtype SymbolId = SymbolId Int deriving (Show, Eq)
+
+newtype SymbolId = SymbolId Int
+
 type Binding = Located SymbolId
 
-type ParsedProgram = Program Name
-type ResolvedProgram = Program Binding
+-- Trees That Grow: index the tree by pass, and vary only the fields
+-- that change. Resolution preserves the location of each occurrence.
+data Pass = Parsed | Resolved | Typed
 
--- Only the representation of identifiers changes during resolution.
-newtype Program n = Program (NonEmpty (TopLevel n))
-  deriving (Show, Eq)
+type family XName (p :: Pass) where
+  XName 'Parsed = Name
+  XName 'Resolved = Binding
+  XName 'Typed = Binding
 
-data TopLevel n
-  = Global (Decl n)
-  | Function (FuncDef n)
-  deriving (Show, Eq)
+type family XIntLit (p :: Pass) where
+  XIntLit 'Parsed = String
+  XIntLit 'Resolved = String
+  XIntLit 'Typed = Int32
 
-data FuncDef n = FuncDef
-  { retTypeLoc :: SourceLocation
-  , retType :: FuncType
-  , name :: n
-  , params :: [Param n]
-  , body :: [BlockItem n]
+type family XExpr (p :: Pass) where
+  XExpr 'Parsed = ()
+  XExpr 'Resolved = ()
+  XExpr 'Typed = Type
+
+-- Replace required constant expressions with their values, rather than
+-- caching a possible constant value on every expression.
+type family XDim (p :: Pass) where
+  XDim 'Parsed = Expr 'Parsed
+  XDim 'Resolved = Expr 'Resolved
+  XDim 'Typed = Int32
+
+type family XConstInit (p :: Pass) where
+  XConstInit 'Parsed = InitVal 'Parsed
+  XConstInit 'Resolved = InitVal 'Resolved
+  XConstInit 'Typed = ConstValue
+
+type ParsedProgram = Program 'Parsed
+
+type ResolvedProgram = Program 'Resolved
+
+type TypedProgram = Program 'Typed
+
+newtype Program (p :: Pass) = Program (NonEmpty (TopLevel p))
+
+data TopLevel p
+  = Global (Decl p)
+  | Function (FuncDef p)
+
+data FuncDef p = FuncDef
+  { retTypeLoc :: SourceLocation,
+    retType :: FuncType,
+    name :: XName p,
+    params :: [Param p],
+    body :: [BlockItem p]
   }
-  deriving (Show, Eq)
 
-data Param n
-  = ScalarParam BType n
-  | ArrayParam BType n [Expr n]
-  deriving (Show, Eq)
+data Param p
+  = ScalarParam BType (XName p)
+  | ArrayParam BType (XName p) [XDim p]
 
-data LVal n = LVal n [Expr n]
-  deriving (Show, Eq)
+data LVal p = LVal (XName p) [Expr p]
 
 data UnaryOp = Pos | Neg | Not
-  deriving (Show, Eq)
 
 data BinaryOp
-  = Add | Sub | Mul | Div | Mod
-  | Gt | Lt | Gte | Lte | Eq | Ne
-  | And | Or
-  deriving (Show, Eq)
+  = Add
+  | Sub
+  | Mul
+  | Div
+  | Mod
+  | Gt
+  | Lt
+  | Gte
+  | Lte
+  | Eq
+  | Ne
+  | And
+  | Or
 
-type Expr n = Located (ExprKind n)
+data Expr p = Expr
+  { exprLoc :: SourceLocation,
+    exprType :: XExpr p,
+    exprKind :: ExprKind p
+  }
 
-data ExprKind n
-  = IntLit String
-  | LValExpr (LVal n)
-  | Call n [Expr n]
-  | Unary UnaryOp (Expr n)
-  | Binary BinaryOp (Expr n) (Expr n)
-  deriving (Show, Eq)
+data ExprKind p
+  = IntLit (XIntLit p)
+  | LValExpr (LVal p)
+  | Call (XName p) [Expr p]
+  | Unary UnaryOp (Expr p)
+  | Binary BinaryOp (Expr p) (Expr p)
 
-data InitVal n
-  = InitExpr (Expr n)
-  | InitList [InitVal n]
-  deriving (Show, Eq)
+data InitVal p
+  = InitExpr (Expr p)
+  | InitList [InitVal p]
 
-type Stmt n = Located (StmtKind n)
+type Stmt p = Located (StmtKind p)
 
-data StmtKind n
-  = Assign (LVal n) (Expr n)
-  | ExprStmt (Maybe (Expr n))
-  | Block [BlockItem n]
-  | If (Expr n) (Stmt n) (Maybe (Stmt n))
-  | While (Expr n) (Stmt n)
+data StmtKind p
+  = Assign (LVal p) (Expr p)
+  | ExprStmt (Maybe (Expr p))
+  | Block [BlockItem p]
+  | If (Expr p) (Stmt p) (Maybe (Stmt p))
+  | While (Expr p) (Stmt p)
   | Break
   | Continue
-  | Return (Maybe (Expr n))
-  deriving (Show, Eq)
+  | Return (Maybe (Expr p))
 
-data BlockItem n
-  = BlockDecl (Decl n)
-  | BlockStmt (Stmt n)
-  deriving (Show, Eq)
+data BlockItem p
+  = BlockDecl (Decl p)
+  | BlockStmt (Stmt p)
 
-data Decl n
-  = ConstDecl BType (NonEmpty (Def n (InitVal n)))
-  | VarDecl BType (NonEmpty (Def n (Maybe (InitVal n))))
-  deriving (Show, Eq)
+data Decl p
+  = ConstDecl BType (NonEmpty (Def p (XConstInit p)))
+  | VarDecl BType (NonEmpty (Def p (Maybe (InitVal p))))
 
-data Def n init = Def
-  { var :: n
-  , dims :: [Expr n]
-  , initializer :: init
+data Def p init = Def
+  { var :: XName p,
+    dims :: [XDim p],
+    initializer :: init
   }
-  deriving (Show, Eq)
 
-data BType = TInt deriving (Show, Eq)
+data BType = TInt
 
-data FuncType = Void | Returns BType deriving (Show, Eq)
+data FuncType = Void | Returns BType
+
+-- Semantic types, distinct from the syntax of declarations above.
+data Type
+  = IntType
+  | VoidType
+  | ArrayType Int32 Type
+  | PointerType Type
+  | FunctionType [Type] Type
+
+data ConstValue
+  = ConstInt Int32
+  | ConstArray [Int32]  -- Row-major order; dimensions are stored separately.

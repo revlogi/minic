@@ -1,0 +1,66 @@
+# AST 设计
+
+[AST.hs](AST.hs) 是 MiniC AST 的类型规范，可对照 C++ 实现 [AST.hpp](../include/minic/frontend/AST.hpp) 阅读。
+
+整棵树采用 Trees That Grow（TTG）风格，以编译阶段 `Pass` 为类型参数，只让随阶段变化的字段不同，避免为每个阶段复制整套 AST 定义。
+
+## 阶段与扩展点
+
+`Pass` 分为 `Parsed`、`Resolved` 和 `Typed` 三个阶段：
+
+| 扩展点       | `Parsed`          | `Resolved`          | `Typed`      | 说明                           |
+| ------------ | ----------------- | ------------------- | ------------ | ------------------------------ |
+| `XName`      | `Name`            | `Binding`           | `Binding`    | 名字绑定到 `SymbolId`，保留位置 |
+| `XIntLit`    | `String`          | `String`            | `Int32`      | 词法阶段保留原文，类型阶段求值  |
+| `XExpr`      | `()`              | `()`                | `Type`       | 为每个表达式附上语义类型        |
+| `XDim`       | `Expr 'Parsed`    | `Expr 'Resolved`    | `Int32`      | 数组声明和数组形参的维度        |
+| `XConstInit` | `InitVal 'Parsed` | `InitVal 'Resolved` | `ConstValue` | `const` 声明的编译期初值        |
+
+几点约定：
+
+- **语法类型与语义类型分离**：`BType` 和 `FuncType` 只描述源码写法；语义分析引入 `Type`（`IntType`、`VoidType`、`ArrayType`、`PointerType`、`FunctionType`），用来表示数组降维、参数退化等语义结果。
+- **只在必需处替换为常量值**：不在每个 `Expr` 上缓存 `Maybe Int32`，避免混淆语言要求的 `ConstExp` 与优化性质的常量折叠。数组维度（`Def.dims`、`ArrayParam`）和 `ConstDecl` 初值直接在 `Typed` 阶段收口为 `Int32` 与 `ConstValue`。
+- **数组形参维度也是常量**：SysY 不支持变长数组，`void f(int a[][3][4])` 中除省略的第一维外，其余维度均按 `XDim` 在编译期求值为正整数。
+
+## 已知边界与待定项
+
+### 全局 `VarDecl` 的初值
+
+SysY 中全局变量没有运行时初始化阶段，进入 `main` 前就必须确定静态初始值（未写初值则默认全零初始化）。因此全局 `VarDecl` 的初值在语义上与 `ConstDecl` 一样，必须是编译期常量表达式：
+
+```c
+const int N = 10;
+int a = N * 2;      // 合法：编译期可求值
+int b = a;          // 非法：a 不是 const
+```
+
+目前 `TopLevel` 中的 `Global (Decl p)` 与局部声明共用了同一个 `Decl p`，导致 `Typed` 阶段下 `ConstDecl` 的初值已是 `ConstValue`，而全局 `VarDecl` 仍是 `Maybe (InitVal 'Typed)`。后续实现 `Typed` 时可二选一：
+
+1. 将顶层拆为 `GlobalConst` / `GlobalVar`，让全局 `VarDecl` 的初值直接复用 `Maybe (XConstInit p)`，由类型系统保证已求值；
+2. 保持 `Global (Decl p)` 不变，在语义分析阶段检查全局初值的常量性，并将求值后的 `ConstValue` 存入符号表。
+
+### `-2147483648`（`INT32_MIN`）的处理
+
+`XIntLit 'Typed` 为有符号 `Int32`，而 `-2147483648` 在 `Parsed` / `Resolved` 阶段会被解析为：
+
+```haskell
+Unary Neg (IntLit "2147483648")
+```
+
+字面量 `"2147483648"` 本身超出 `Int32` 上界 `2147483647`。`Resolved -> Typed` 转换时需要在 `Unary Neg` 处特判该形式，将其直接折叠为 `IntLit (-2147483648)`；其余独立出现的 `IntLit` 仍按 `[0, 2147483647]` 检查溢出。
+
+### `InitVal` 缺少 `SourceLocation`
+
+目前 `InitVal` 未包裹 `Located`：
+
+```haskell
+data InitVal p
+  = InitExpr (Expr p)
+  | InitList [InitVal p]
+```
+
+如果后续需要对初始化列表本身精准报错（例如标量使用 `{1}`、数组初始化嵌套过深或元素过多），缺少 `{` 的位置信息。进入类型检查前可考虑给 `InitVal` 加上 `SourceLocation`（或至少在 `InitList` 上记录 `{` 的位置）。
+
+### `ConstValue` 的扁平存储
+
+[AST.hs](AST.hs) 中 `ConstArray [Int32]` 按行优先（row-major）扁平存储数组初值，维度信息单独保存在 `Def.dims` / `ArrayType` 中，C++ 落地时对应 `std::vector<int32_t>`，避免逐元素嵌套 `std::variant`。如果后续遇到超大且几乎全零的常量数组（如 `const int a[100000] = {1};`），也可以在此基础上改成稀疏表示或省略尾部零。
