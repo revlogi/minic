@@ -9,6 +9,7 @@
 #include "minic/frontend/Lexer.hpp"
 #include "minic/frontend/Parser.hpp"
 #include "minic/frontend/Resolver.hpp"
+#include "minic/frontend/TypeChecker.hpp"
 
 int main(int argc, char** argv) {
     std::string_view mode = argc == 3 ? argv[1] : "";
@@ -47,7 +48,10 @@ int main(int argc, char** argv) {
         auto tokens = minic::tokenize(source);
         if (mode == "--check" || mode == "--dump-symbols") {
             auto info = minic::resolve(minic::parse(tokens));
-            if (mode == "--dump-symbols") std::cout << minic::dumpSymbols(info);
+            if (mode == "--dump-symbols")
+                std::cout << minic::dumpSymbols(info);
+            else
+                (void)minic::typeCheck(info);
             return 0;
         }
         if (mode == "--dump-ast") {

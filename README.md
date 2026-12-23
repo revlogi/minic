@@ -1,6 +1,6 @@
 # MiniC
 
-用 C++17 写的整数版 SysY 编译器练习。目前能分词、构造 AST 和解析名字，下一步是生成自定义 IR，再编译到 RV64 Linux。
+用 C++17 写的整数版 SysY 编译器练习。目前能分词、构造 AST、解析名字和做基础类型检查，下一步是生成自定义 IR，再编译到 RV64 Linux。
 
 ```sh
 make test
@@ -12,7 +12,9 @@ make symbols FILE=examples/sum.sy
 
 也可以用 `cmake -S . -B build && cmake --build build` 构建。clangd 可直接使用 `build/compile_commands.json`。
 
-`--check` 只检查词法、语法和名字绑定，不要求 `main`，也不做类型检查、常量求值、数组布局或控制流检查。成功时静默退出，失败时返回 1，在标准错误流中标出首个错误。
+`--check` 在名字绑定后调用 [typeCheck](src/frontend/TypeChecker.cpp)，构造 `TypedProgram`，检查表达式、调用、赋值、条件、返回语句和循环控制。不要求 `main`，也不分析所有路径是否返回。检查成功时静默退出，失败时返回 1，在标准错误流中标出首个错误。`--dump-symbols` 仍只做到名字绑定。
+
+目前维度、标量常量和全局标量初值支持整数字面量、标量常量引用及一元运算。数组支持声明、下标、形参匹配和一维局部初始化列表；暂不支持一般常量表达式、常量数组、全局数组显式初始化和多维初始化列表。
 
 文件名 `-` 表示从标准输入读取：
 
@@ -87,6 +89,7 @@ return withScope([&] { return resolveBlock(block); });
 | [lexer.txt](tests/cases/lexer.txt)                                      | 空格分隔的 Token 名称（含 `Eof`），或 `error 字节偏移 行:列`      |
 | [expr.txt](tests/cases/expr.txt) / [parser.txt](tests/cases/parser.txt) | 表达式 / 完整程序的 S-expression 快照，或 `error 行:列: 诊断片段` |
 | [resolver.txt](tests/cases/resolver.txt)                                | `ok` 或 `error 行:列: 诊断片段`，只检查名字绑定                   |
+| [typechecker.txt](tests/cases/typechecker.txt)                          | `ok` 或 `error 行:列: 诊断片段`，只检查类型检查阶段               |
 | [bindings.txt](tests/cases/bindings.txt)                                | 源码内标注声明和引用，分隔线后写 `bindings`                       |
 
 例如，`resolver.txt` 只匹配本阶段的首个错误，行列从用例源码的 `1:1` 开始：

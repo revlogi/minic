@@ -10,7 +10,8 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
 endif()
 
 add_library(minic_frontend src/frontend/Lexer.cpp src/frontend/Parser.cpp src/frontend/AST.cpp
-                           src/frontend/Diagnostic.cpp src/frontend/Resolver.cpp src/frontend/Type.cpp)
+                           src/frontend/Diagnostic.cpp src/frontend/Resolver.cpp src/frontend/Type.cpp
+                           src/frontend/TypeChecker.cpp)
 target_include_directories(minic_frontend PUBLIC include)
 target_compile_features(minic_frontend PUBLIC cxx_std_17)
 
@@ -29,6 +30,9 @@ if(BUILD_TESTING)
     add_executable(type_test tests/TypeTest.cpp)
     target_link_libraries(type_test PRIVATE minic_frontend)
     add_test(NAME frontend.type COMMAND type_test)
+    add_executable(typechecker_test tests/TypeCheckerTest.cpp)
+    target_link_libraries(typechecker_test PRIVATE minic_frontend)
+    add_test(NAME frontend.typechecker COMMAND typechecker_test "${cases}/typechecker.txt")
     add_executable(parser_test tests/ParserTest.cpp)
     target_link_libraries(parser_test PRIVATE minic_frontend)
     add_test(NAME frontend.parser COMMAND parser_test "${cases}/expr.txt" "${cases}/parser.txt")

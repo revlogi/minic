@@ -1,0 +1,122 @@
+===
+int f(int n){if(n)return f(n-1);return 0;}
+int main(){int x=f(4); while(x){x=x-1;if(x)continue;else break;}return x;}
+---
+ok
+===
+void f(){return;} int g(){f();;return -0x80000000;}
+---
+ok
+===
+const int x=0; int f(){int x=2; x=3; return x;}
+---
+ok
+===
+int f(int a[][3]){return a[1][2];} int g(){int a[2][3];return f(a);}
+---
+ok
+===
+int f(){return 2147483648;}
+---
+error 1:16: integer literal out of range
+===
+int f(){return -2147483649;}
+---
+error 1:17: integer literal out of range
+===
+int f(){return 999999999999999999999999;}
+---
+error 1:16: integer literal out of range
+===
+void f(){}
+int g(){return f();}
+---
+error 2:16: expected int
+===
+void f(){}
+int g(){return -f();}
+---
+error 2:17: expected int
+===
+void f(){}
+int g(){return 1+f();}
+---
+error 2:18: expected int
+===
+void f(){}
+void g(){if(f())return;}
+---
+error 2:13: expected int
+===
+void f(){}
+void g(){int x=f();}
+---
+error 2:16: expected int
+===
+void f(){}
+void g(){int x; x=f();}
+---
+error 2:19: expected int
+===
+const int x=0;
+void f(){x=2;}
+---
+error 2:11: cannot assign to constant
+===
+void f(){return 1;}
+---
+error 1:10: void function cannot return a value
+===
+int f(){return;}
+---
+error 1:9: int function must return a value
+===
+void f(){while(1)break; break;}
+---
+error 1:25: break outside loop
+===
+void f(){if(1)continue;}
+---
+error 1:15: continue outside loop
+===
+int f(int x){return f();}
+---
+error 1:21: expected 1 argument
+===
+const int n=-(-03); int a[n];
+---
+ok
+===
+const int n=-2147483648;
+int x=-n;
+---
+error 2:7: constant overflow
+===
+void f(int a[][3]){}
+void g(){int a[2][4];f(a);}
+---
+error 2:24: argument type mismatch
+===
+void f(int x){x[0]=1;}
+---
+error 1:17: cannot index a scalar
+===
+void f(int a[]){a=1;}
+---
+error 1:18: expected scalar assignment target
+===
+void f(int a[][f()]){}
+---
+error 1:16: function call in array dimension
+===
+int a[0];
+---
+error 1:7: array dimension must be positive
+===
+void f(){int a[1]={1,2};}
+---
+error 1:14: too many array initializers
+===
+int x; int y=x;
+---
+error 1:14: expected constant integer
