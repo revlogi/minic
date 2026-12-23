@@ -10,7 +10,7 @@
 
 | 扩展点       | `Parsed`          | `Resolved`          | `Typed`      | 说明                           |
 | ------------ | ----------------- | ------------------- | ------------ | ------------------------------ |
-| `XName`      | `Name`            | `Binding`           | `Binding`    | 名字绑定到 `SymbolId`，保留位置 |
+| `XName p i`  | `Name`            | `Binding i`         | `Binding i`  | `i` 为 `VarId` 或 `FuncId`，保留位置 |
 | `XIntLit`    | `String`          | `String`            | `Int32`      | 词法阶段保留原文，类型阶段求值  |
 | `XExpr`      | `()`              | `()`                | `Type`       | 为每个表达式附上语义类型        |
 | `XDim`       | `Expr 'Parsed`    | `Expr 'Resolved`    | `Int32`      | 数组声明和数组形参的维度        |

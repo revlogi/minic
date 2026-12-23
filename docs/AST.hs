@@ -19,18 +19,19 @@ data Located a = Located
 
 type Name = Located String
 
-newtype SymbolId = SymbolId Int
+newtype VarId = VarId Int
+newtype FuncId = FuncId Int
 
-type Binding = Located SymbolId
+type Binding i = Located i
 
 -- Trees That Grow: index the tree by pass, and vary only the fields
 -- that change. Resolution preserves the location of each occurrence.
 data Pass = Parsed | Resolved | Typed
 
-type family XName (p :: Pass) where
-  XName 'Parsed = Name
-  XName 'Resolved = Binding
-  XName 'Typed = Binding
+type family XName (p :: Pass) i where
+  XName 'Parsed i = Name
+  XName 'Resolved i = Binding i
+  XName 'Typed i = Binding i
 
 type family XIntLit (p :: Pass) where
   XIntLit 'Parsed = String
@@ -71,16 +72,16 @@ data TopLevel p
 data FuncDef p = FuncDef
   { retTypeLoc :: SourceLocation,
     retType :: FuncType,
-    name :: XName p,
+    name :: XName p FuncId,
     params :: [Param p],
     body :: [BlockItem p]
   }
 
 data Param p
-  = ScalarParam BType (XName p)
-  | ArrayParam BType (XName p) [XDim p]
+  = ScalarParam BType (XName p VarId)
+  | ArrayParam BType (XName p VarId) [XDim p]
 
-data LVal p = LVal (XName p) [Expr p]
+data LVal p = LVal (XName p VarId) [Expr p]
 
 data UnaryOp = Pos | Neg | Not
 
@@ -108,7 +109,7 @@ data Expr p = Expr
 data ExprKind p
   = IntLit (XIntLit p)
   | LValExpr (LVal p)
-  | Call (XName p) [Expr p]
+  | Call (XName p FuncId) [Expr p]
   | Unary UnaryOp (Expr p)
   | Binary BinaryOp (Expr p) (Expr p)
 
@@ -137,7 +138,7 @@ data Decl p
   | VarDecl BType (NonEmpty (Def p (Maybe (InitVal p))))
 
 data Def p init = Def
-  { var :: XName p,
+  { var :: XName p VarId,
     dims :: [XDim p],
     initializer :: init
   }

@@ -28,7 +28,8 @@ struct Ast {
     struct InitVal;
 
     // Trees That Grow: only these five fields vary by pass (see docs/AST.hs).
-    using Identifier = std::conditional_t<P == Pass::Parsed, Name, Binding>;
+    template <typename Id>
+    using Identifier = std::conditional_t<P == Pass::Parsed, Name, Binding<Id>>;
     using Literal = std::conditional_t<P == Pass::Typed, std::int32_t, std::string>;
     using ExprType = std::conditional_t<P == Pass::Typed, Type, std::monostate>;
     using Dim = std::conditional_t<P == Pass::Typed, std::int32_t, Expr>;
@@ -38,11 +39,11 @@ struct Ast {
         Literal value;
     };
     struct LVal {
-        Identifier name;
+        Identifier<VarId> name;
         std::vector<Expr> indices;
     };
     struct Call {
-        Identifier name;
+        Identifier<FuncId> name;
         std::vector<Expr> args;
     };
     struct Unary {
@@ -68,7 +69,7 @@ struct Ast {
     };
     template <typename Initializer>
     struct Def {
-        Identifier name;
+        Identifier<VarId> name;
         std::vector<Dim> dims;
         Initializer initializer;
     };
@@ -108,17 +109,17 @@ struct Ast {
         std::variant<Decl, Stmt> node;
     };
     struct ScalarParam {
-        Identifier name;
+        Identifier<VarId> name;
     };
     struct ArrayParam {
-        Identifier name;
+        Identifier<VarId> name;
         std::vector<Dim> trailingDims;  // First [] is implicit.
     };
     using Param = std::variant<ScalarParam, ArrayParam>;
     struct FuncDef {
         SourceLocation loc;
         FuncType retType;
-        Identifier name;
+        Identifier<FuncId> name;
         std::vector<Param> params;
         Block body;
     };

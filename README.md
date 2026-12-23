@@ -58,7 +58,7 @@ int f(int x) {
 EOF
 ```
 
-[Resolver](src/frontend/Resolver.cpp) 的 `resolve` 把 `Ast<Pass::Parsed>` 转成 `Ast<Pass::Resolved>`，并在 [Resolution](include/minic/frontend/Resolver.hpp) 中一起返回解析后的程序、符号表和名字出现记录。树的结构不变，每个名字都带上对应声明的 `SymbolId`。
+[Resolver](src/frontend/Resolver.cpp) 的 `resolve` 把 `Ast<Pass::Parsed>` 转成 `Ast<Pass::Resolved>`，并在 [Resolution](include/minic/frontend/Resolver.hpp) 中一起返回解析后的程序、符号表和名字出现记录。树的结构不变，变量和形参的名字绑定到 `VarId`，函数名绑定到 `FuncId`。两种 ID 索引同一张声明表，但不能混用。
 
 顶层声明和块内声明共用 `resolveDeclNode`。块内的 `Decl` 是 `std::variant<ConstDecl, VarDecl>`，`resolveDecl` 用 `std::visit` 配合函数重载分派：
 

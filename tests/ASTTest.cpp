@@ -9,8 +9,13 @@ using R = ResolvedAst;
 using T = TypedAst;
 
 static_assert(std::is_same_v<decltype(P::LVal::name), Name>);
-static_assert(std::is_same_v<decltype(R::LVal::name), Binding>);
-static_assert(std::is_same_v<decltype(T::LVal::name), Binding>);
+static_assert(std::is_same_v<decltype(P::Call::name), Name>);
+static_assert(std::is_same_v<decltype(R::LVal::name), Binding<VarId>>);
+static_assert(std::is_same_v<decltype(T::LVal::name), Binding<VarId>>);
+static_assert(std::is_same_v<decltype(R::Call::name), Binding<FuncId>>);
+static_assert(std::is_same_v<decltype(T::Call::name), Binding<FuncId>>);
+static_assert(std::is_same_v<decltype(R::FuncDef::name), Binding<FuncId>>);
+static_assert(!std::is_convertible_v<VarId, FuncId>);
 static_assert(std::is_same_v<decltype(P::IntLit::value), std::string>);
 static_assert(std::is_same_v<decltype(R::IntLit::value), std::string>);
 static_assert(std::is_same_v<decltype(T::IntLit::value), std::int32_t>);

@@ -14,10 +14,15 @@ public:
     using SourceError::SourceError;
 };
 
+struct Occurrence {
+    SourceLocation loc;
+    std::size_t index;
+};
+
 struct Resolution {
     ResolvedProgram program;
     std::vector<Name> symbols;
-    std::vector<Binding> occurrences;  // For --dump-symbols only.
+    std::vector<Occurrence> occurrences;  // For --dump-symbols only.
 };
 
 // Resolve names in source order. No type checking or constant evaluation.

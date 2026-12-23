@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <string>
+#include <variant>
 
 #include "minic/frontend/SourceLocation.hpp"
 
@@ -12,12 +13,29 @@ struct Name {
     std::string text;
 };
 
-using SymbolId = std::size_t;
-enum class SymbolKind { Variable, Function };
+// Both kinds index the same declaration table, but are not interchangeable.
+struct VarId {
+    std::size_t index;
+    static constexpr auto kindName = "variable";
 
+    friend constexpr bool operator==(VarId a, VarId b) { return a.index == b.index; }
+    friend constexpr bool operator!=(VarId a, VarId b) { return !(a == b); }
+};
+
+struct FuncId {
+    std::size_t index;
+    static constexpr auto kindName = "function";
+
+    friend constexpr bool operator==(FuncId a, FuncId b) { return a.index == b.index; }
+    friend constexpr bool operator!=(FuncId a, FuncId b) { return !(a == b); }
+};
+
+using SymbolId = std::variant<VarId, FuncId>;
+
+template <typename Id>
 struct Binding {
     SourceLocation loc;  // Location of this occurrence.
-    SymbolId id;         // Index of its declaration in the symbol table.
+    Id id;
 };
 
 }  // namespace minic

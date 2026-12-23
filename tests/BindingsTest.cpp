@@ -34,7 +34,7 @@ void checkBindings(std::string_view source, std::string_view expected) {
     if (expected != "bindings") throw std::runtime_error("expected 'bindings' after ---");
     auto tokens = tokenize(source);
     auto info = resolve(parse(tokens));
-    std::map<std::size_t, Binding> actual;
+    std::map<std::size_t, Occurrence> actual;
     for (auto binding : info.occurrences) {
         if (!actual.emplace(binding.loc.offset, binding).second)
             throw SourceError(binding.loc, "duplicate binding");
@@ -55,7 +55,7 @@ void checkBindings(std::string_view source, std::string_view expected) {
         auto it = actual.find(token.loc.offset);
         if (it == actual.end() || it->second.loc != token.loc)
             throw SourceError(token.loc, where + ": missing binding");
-        const auto& name = info.symbols.at(it->second.id);
+        const auto& name = info.symbols.at(it->second.index);
         if (name.loc != decl->second || name.text != token.lexeme)
             throw SourceError(token.loc, where + ": bound to " + name.text + " at " +
                                              tests::position(name.loc) + ", expected " +

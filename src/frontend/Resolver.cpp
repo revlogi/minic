@@ -2,23 +2,13 @@
 
 #include <algorithm>
 #include <sstream>
-#include <string_view>
+#include <string>
 #include <unordered_map>
 #include <utility>
 
 namespace minic {
 namespace {
 using R = ResolvedAst;
-
-constexpr std::string_view symbolKindName(SymbolKind kind) {
-    switch (kind) {
-        case SymbolKind::Variable:
-            return "variable";
-        case SymbolKind::Function:
-            return "function";
-    }
-    return "unknown";
-}
 
 class Resolver {
 public:
@@ -30,7 +20,6 @@ public:
 private:
     struct Entry {
         SymbolId id;
-        SymbolKind kind;
         bool defined;
     };
     using Scope = std::unordered_map<std::string, Entry>;
@@ -48,31 +37,37 @@ private:
         return body();
     }
 
-    Binding declare(const Name& name, SymbolKind kind) {
-        SymbolId id = result.symbols.size();
-        if (!scopes.back().emplace(name.text, Entry{id, kind, false}).second)
+    template <typename Id>
+    Binding<Id> bind(const Name& name, Id id) {
+        result.occurrences.push_back({name.loc, id.index});
+        return {name.loc, id};
+    }
+
+    template <typename Id>
+    Binding<Id> declare(const Name& name) {
+        Id id{result.symbols.size()};
+        if (!scopes.back().emplace(name.text, Entry{id, false}).second)
             throw SemanticError(name.loc, "redeclaration of '" + name.text + "'");
         result.symbols.push_back(name);
-        result.occurrences.push_back({name.loc, id});
-        return {name.loc, id};
+        return bind(name, id);
     }
 
     void define(const Name& name) { scopes.back().at(name.text).defined = true; }
 
-    Binding lookup(const Name& name, SymbolKind kind) {
+    template <typename Id>
+    Binding<Id> lookup(const Name& name) {
         for (auto scope = scopes.rbegin(); scope != scopes.rend(); ++scope) {
             auto it = scope->find(name.text);
             if (it == scope->end()) continue;
-            if (it->second.kind != kind) continue;
+            const auto* id = std::get_if<Id>(&it->second.id);
+            if (!id) continue;
             if (!it->second.defined)
                 throw SemanticError(name.loc,
                                     "cannot read '" + name.text + "' in its own initializer");
-            Binding binding{name.loc, it->second.id};
-            result.occurrences.push_back(binding);
-            return binding;
+            return bind(name, *id);
         }
-        throw SemanticError(
-            name.loc, "undefined " + std::string(symbolKindName(kind)) + " '" + name.text + "'");
+        throw SemanticError(name.loc,
+                            "undefined " + std::string(Id::kindName) + " '" + name.text + "'");
     }
 
     R::TopLevel resolveTopLevel(const TopLevel& item) {
@@ -91,7 +86,7 @@ private:
         R::ConstDecl defs;
         for (const auto& def : decl) {
             auto dims = resolveExprs(def.dims);
-            auto binding = declare(def.name, SymbolKind::Variable);
+            auto binding = declare<VarId>(def.name);
             auto init = resolveInit(def.initializer);
             define(def.name);
             defs.push_back({binding, std::move(dims), std::move(init)});
@@ -102,7 +97,7 @@ private:
         R::VarDecl defs;
         for (const auto& def : decl) {
             auto dims = resolveExprs(def.dims);
-            auto binding = declare(def.name, SymbolKind::Variable);
+            auto binding = declare<VarId>(def.name);
             std::optional<R::InitVal> init;
             if (def.initializer) init = resolveInit(*def.initializer);
             define(def.name);
@@ -123,7 +118,7 @@ private:
     }
 
     R::FuncDef resolveFunction(const FuncDef& fn) {
-        auto binding = declare(fn.name, SymbolKind::Function);
+        auto binding = declare<FuncId>(fn.name);
         define(fn.name);  // A function can call itself.
 
         // Parameters and the outer body share this scope.
@@ -145,13 +140,13 @@ private:
     }
 
     R::Param resolveParamNode(const ScalarParam& param) {
-        auto binding = declare(param.name, SymbolKind ::Variable);
+        auto binding = declare<VarId>(param.name);
         define(param.name);
         return R::ScalarParam{binding};
     }
     R::Param resolveParamNode(const ArrayParam& param) {
         auto dims = resolveExprs(param.trailingDims);
-        auto binding = declare(param.name, SymbolKind::Variable);
+        auto binding = declare<VarId>(param.name);
         define(param.name);
         return R::ArrayParam{binding, std::move(dims)};
     }
@@ -212,12 +207,12 @@ private:
     }
 
     R::LVal resolveLVal(const LVal& var) {
-        return {lookup(var.name, SymbolKind::Variable), resolveExprs(var.indices)};
+        return {lookup<VarId>(var.name), resolveExprs(var.indices)};
     }
     R::IntLit resolveExprNode(const IntLit& lit) { return {lit.value}; }
     R::LVal resolveExprNode(const LVal& var) { return resolveLVal(var); }
     R::Call resolveExprNode(const Call& call) {
-        return {lookup(call.name, SymbolKind::Function), resolveExprs(call.args)};
+        return {lookup<FuncId>(call.name), resolveExprs(call.args)};
     }
     R::Unary resolveExprNode(const Unary& e) {
         return {e.op, std::make_unique<R::Expr>(resolveExpr(*e.rhs))};
@@ -233,14 +228,14 @@ Resolution resolve(const Program& program) { return Resolver{}.run(program); }
 
 std::string dumpSymbols(const Resolution& info) {
     std::ostringstream out;
-    for (SymbolId id = 0; id < info.symbols.size(); ++id) {
+    for (std::size_t id = 0; id < info.symbols.size(); ++id) {
         const auto& name = info.symbols[id];
         out << '#' << id << ' ' << name.text << " @ " << name.loc.line << ':' << name.loc.column
             << '\n';
     }
     auto occurrences = info.occurrences;
     std::stable_sort(occurrences.begin(), occurrences.end(),
-                     [](Binding a, Binding b) { return a.loc.offset < b.loc.offset; });
+                     [](Occurrence a, Occurrence b) { return a.loc.offset < b.loc.offset; });
     for (auto [loc, id] : occurrences)
         out << '@' << loc.offset << " -> #" << id << ' ' << info.symbols[id].text << '\n';
     return out.str();
