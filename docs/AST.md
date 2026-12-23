@@ -45,6 +45,38 @@ int b = a;          // 非法：a 不是 const
 
 ## 已知边界与待定项
 
+### 构造器级扩展点：显式记录隐式转换（候选方案）
+
+现有五个扩展点决定**字段存什么**。TTG 还可以决定**某个阶段允许出现哪些节点**。例如，源码中没有数组退化的语法，但类型检查器可以在 `Typed` 阶段插入转换节点，让 IR 生成直接读取转换结果，而不必根据调用上下文重新判断。
+
+以 `int x[2][3]` 传给形参 `int a[][3]` 为例，`f(x)` 的实参子树可以表示为：
+
+```text
+ArrayToPointerDecay : Pointer(Array(3, Int))
+└── LValExpr x      : Array(2, Array(3, Int))
+```
+
+内层保留 `x` 的原始类型，外层只将最外维数组退化为指针。`decay` 计算转换后的类型，转换节点记录这次转换发生在哪里。
+
+可以在 [AST.hs](AST.hs) 的 `ExprKind p` 中增加一个分支 `| XExprKind (XXExprKind p)`，由类型族决定该分支的载荷：
+
+```haskell
+import qualified Data.Void as V
+
+type family XXExprKind (p :: Pass) where
+  XXExprKind 'Parsed   = V.Void
+  XXExprKind 'Resolved = V.Void
+  XXExprKind 'Typed    = TypedExprExt
+
+data TypedExprExt
+  = ArrayToPointerDecay (Expr 'Typed)
+  | LValueToRValue (Expr 'Typed)
+```
+
+`()` 有一个值，适合表示字段不携带信息；`V.Void` 没有构造器，因此前两个阶段无法构造出有效的扩展节点。C++ 中可以让 `ExprKind` 在 `Typed` 阶段才把转换节点加入 `std::variant`。不要用 `std::monostate` 占位，它仍然是可构造的分支。
+
+目前只记录设计，不改变 AST。实现类型检查和 IR 生成时，再决定哪些转换需要显式保留。
+
 ### `-2147483648`（`INT32_MIN`）的处理
 
 `XIntLit 'Typed` 为有符号 `Int32`，而 `-2147483648` 在 `Parsed` / `Resolved` 阶段会被解析为：
