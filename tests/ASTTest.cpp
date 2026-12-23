@@ -31,7 +31,7 @@ static_assert(std::is_same_v<T::VarDecl, std::vector<T::Def<std::optional<T::Ini
 
 int main() {
     // Instantiate the full recursive tree, not just its field aliases.
-    T::Expr literal{{}, T::IntLit{42}, Type{Type::Int{}}};
+    T::Expr literal{{}, T::IntLit{42}, Type::intType()};
     T::FuncDef fn{{}, FuncType::Int, {}, {}, {}};
     fn.body.items.push_back({T::Stmt{{}, T::Return{std::move(literal)}}});
     TypedProgram program;
