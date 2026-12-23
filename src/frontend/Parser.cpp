@@ -165,8 +165,9 @@ private:
     }
 
     InitVal initVal() {
-        Nesting guard(depth, peek().loc);
-        if (!match(K::LBrace)) return {expression()};
+        auto loc = peek().loc;
+        Nesting guard(depth, loc);
+        if (!match(K::LBrace)) return {loc, expression()};
         std::vector<InitVal> values;
         if (!check(K::RBrace)) {
             do {
@@ -174,7 +175,7 @@ private:
             } while (match(K::Comma));
         }
         consume(K::RBrace, "Expect '}' after initializer list.");
-        return {std::move(values)};
+        return {loc, std::move(values)};
     }
 
     Block block() {

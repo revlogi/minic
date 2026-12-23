@@ -6,6 +6,7 @@
 make test
 make tokens FILE=examples/sum.sy
 make ast FILE=examples/sum.sy
+make typed-ast FILE=examples/sum.sy
 make check FILE=examples/sum.sy
 make symbols FILE=examples/sum.sy
 ```
@@ -14,7 +15,18 @@ make symbols FILE=examples/sum.sy
 
 `--check` 在名字绑定后调用 [typeCheck](src/frontend/TypeChecker.cpp)，构造 `TypedProgram`，检查表达式、调用、赋值、条件、返回语句和循环控制。不要求 `main`，也不分析所有路径是否返回。检查成功时静默退出，失败时返回 1，在标准错误流中标出首个错误。`--dump-symbols` 仍只做到名字绑定。
 
-目前维度、标量常量和全局标量初值支持整数字面量、标量常量引用及一元运算。数组支持声明、下标、形参匹配和一维局部初始化列表；暂不支持一般常量表达式、常量数组、全局数组显式初始化和多维初始化列表。
+只在数组维度、常量初值和全局变量显式初值中求值，检查整数溢出、除零和常量数组下标越界。多维初始化列表中，嵌套的 `{...}` 必须从当前偏移处对齐的最大子数组开始。常量和全局数组的显式初值按行优先展开并补零；局部变量保留带类型的初始化树，缺省元素隐式为零。
+
+`--dump-typed-ast` 通过类型检查后输出与 `--dump-ast` 同风格的前缀树。`#0` 等编号对应 `--dump-symbols` 的绑定，`(: 类型 表达式)` 标出每个表达式的类型。静态数组初值用 `(values ...)`，局部初始化列表用 `(list ...)`。
+
+```sh
+printf 'const int a[2]={3}; int f(){return a[0];}' | ./build/minic --dump-typed-ast -
+```
+
+```text
+(const (def #0 (dims 2) (values 3 0)))
+(func int #1 (params) (block (return (: int ([ #0 (: int 0))))))
+```
 
 文件名 `-` 表示从标准输入读取：
 
@@ -89,7 +101,7 @@ return withScope([&] { return resolveBlock(block); });
 | [lexer.txt](tests/cases/lexer.txt)                                      | 空格分隔的 Token 名称（含 `Eof`），或 `error 字节偏移 行:列`      |
 | [expr.txt](tests/cases/expr.txt) / [parser.txt](tests/cases/parser.txt) | 表达式 / 完整程序的 S-expression 快照，或 `error 行:列: 诊断片段` |
 | [resolver.txt](tests/cases/resolver.txt)                                | `ok` 或 `error 行:列: 诊断片段`，只检查名字绑定                   |
-| [typechecker.txt](tests/cases/typechecker.txt)                          | `ok` 或 `error 行:列: 诊断片段`，只检查类型检查阶段               |
+| [typechecker.txt](tests/cases/typechecker.txt)                          | `ok`、Typed AST 快照或 `error 行:列: 诊断片段`，只检查类型检查阶段               |
 | [bindings.txt](tests/cases/bindings.txt)                                | 源码内标注声明和引用，分隔线后写 `bindings`                       |
 
 例如，`resolver.txt` 只匹配本阶段的首个错误，行列从用例源码的 `1:1` 开始：

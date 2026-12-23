@@ -14,9 +14,9 @@
 int main(int argc, char** argv) {
     std::string_view mode = argc == 3 ? argv[1] : "";
     if (mode != "--dump-tokens" && mode != "--dump-ast" && mode != "--check" &&
-        mode != "--dump-symbols") {
-        std::cerr << "usage: minic (--dump-tokens | --dump-ast | --check | --dump-symbols) "
-                     "<file.sy | ->\n";
+        mode != "--dump-symbols" && mode != "--dump-typed-ast") {
+        std::cerr << "usage: minic (--dump-tokens | --dump-ast | --dump-typed-ast | --check | "
+                     "--dump-symbols) <file.sy | ->\n";
         return 2;
     }
 
@@ -46,22 +46,24 @@ int main(int argc, char** argv) {
 
     try {
         auto tokens = minic::tokenize(source);
-        if (mode == "--check" || mode == "--dump-symbols") {
-            auto info = minic::resolve(minic::parse(tokens));
-            if (mode == "--dump-symbols")
-                std::cout << minic::dumpSymbols(info);
-            else
-                (void)minic::typeCheck(info);
+        if (mode == "--dump-tokens") {
+            for (const auto& token : tokens) {
+                std::cout << token.loc.line << ':' << token.loc.column << '\t'
+                          << minic::tokenName(token.kind) << '\t' << token.lexeme << '\n';
+            }
             return 0;
         }
         if (mode == "--dump-ast") {
             std::cout << minic::dumpAst(minic::parse(tokens)) << '\n';
             return 0;
         }
-        for (const auto& token : tokens) {
-            std::cout << token.loc.line << ':' << token.loc.column << '\t'
-                      << minic::tokenName(token.kind) << '\t' << token.lexeme << '\n';
+        auto info = minic::resolve(minic::parse(tokens));
+        if (mode == "--dump-symbols") {
+            std::cout << minic::dumpSymbols(info);
+            return 0;
         }
+        auto typed = minic::typeCheck(info);
+        if (mode == "--dump-typed-ast") std::cout << minic::dumpAst(typed) << '\n';
     } catch (const minic::SourceError& error) {
         std::setlocale(LC_CTYPE, "");
         std::cerr << minic::formatDiagnostic(path, source, error.loc, error.what());

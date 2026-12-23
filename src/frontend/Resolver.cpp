@@ -107,14 +107,16 @@ private:
     }
 
     R::InitVal resolveInit(const InitVal& init) {
-        return std::visit([&](const auto& node) { return resolveInitNode(node); }, init.node);
+        auto node = std::visit(
+            [&](const auto& value) -> R::InitKind { return resolveInitNode(value); }, init.node);
+        return {init.loc, std::move(node)};
     }
 
-    R::InitVal resolveInitNode(const Expr& expr) { return {resolveExpr(expr)}; }
-    R::InitVal resolveInitNode(const std::vector<InitVal>& list) {
+    R::Expr resolveInitNode(const Expr& expr) { return resolveExpr(expr); }
+    std::vector<R::InitVal> resolveInitNode(const std::vector<InitVal>& list) {
         std::vector<R::InitVal> children;
         for (const auto& child : list) children.push_back(resolveInit(child));
-        return {std::move(children)};
+        return children;
     }
 
     R::FuncDef resolveFunction(const FuncDef& fn) {

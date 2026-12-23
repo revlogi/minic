@@ -115,8 +115,170 @@ error 1:7: array dimension must be positive
 ===
 void f(){int a[1]={1,2};}
 ---
-error 1:14: too many array initializers
+error 1:22: too many array initializers
 ===
 int x; int y=x;
 ---
 error 1:14: expected constant integer
+===
+const int a[2][3]={1,2,3,{4}}, n=a[1][0]*2+!a[0][2];
+int f(int i){const int k[2]={n}; int b[k[0]];return a[i][1]+b[0];}
+---
+ok
+===
+int f(){int a[2][2]={{1/0},{2147483647+1}};return a[0][0];}
+---
+ok
+===
+int n=2147483647+1;
+---
+error 1:17: constant overflow
+===
+int n=-2147483648-1;
+---
+error 1:18: constant overflow
+===
+int n=65536*65536;
+---
+error 1:12: constant overflow
+===
+int n=-2147483648/-1;
+---
+error 1:18: constant overflow
+===
+int n=1/(2-2);
+---
+error 1:8: division by zero
+===
+int n=1%0;
+---
+error 1:8: division by zero
+===
+int a[2-3];
+---
+error 1:8: array dimension must be positive
+===
+int a[1000000000][1000000000][10];
+---
+error 1:31: array too large
+===
+void f(int n,int a[][n]){}
+---
+error 1:22: expected constant integer
+===
+const int a[2][2]={{1}};
+int n=a[0][2];
+---
+error 2:12: constant array index out of bounds
+===
+const int a[2]={};
+int n=a[-1];
+---
+error 2:9: constant array index out of bounds
+===
+const int a[2]={}; int i;
+int n=a[i];
+---
+error 2:9: expected constant integer
+===
+const int a[2]={};
+void f(){a[0]=1;}
+---
+error 2:14: cannot assign to constant
+===
+int f(){return 1;}
+int a[2]={f()};
+---
+error 2:11: expected constant integer
+===
+int a[2]={1};
+const int n=a[0];
+---
+error 2:13: expected constant integer
+===
+int a[2]=1;
+---
+error 1:10: expected array initializer list
+===
+int a={1};
+---
+error 1:7: expected scalar initializer
+===
+int a[1]={{1}};
+---
+error 1:11: expected scalar initializer
+===
+int a[2][2]={1,{2}};
+---
+error 1:16: misaligned array initializer
+===
+const int a[2][2]={{1,2,3}};
+---
+error 1:25: too many array initializers
+===
+void f(){int a[2][2]={{},{},1};}
+---
+error 1:29: too many array initializers
+===
+void f(){}
+void g(){int a[2][2]={{f()}};}
+---
+error 2:24: expected int
+===
+const int n=02, a[n][2]={{1},{3,4}};
+int b[n]={a[1][0]}, c[2], d[2]={};
+---
+(const (def #0 2) (def #1 (dims 2 2) (values 1 0 3 4)))
+(var (def #2 (dims 2) (values 3 0)) (def #3 (dims 2)) (def #4 (dims 2) (values 0 0)))
+===
+void row(int a[]){}
+void use(int p[][1+2]){row(p[0]);use(p);}
+---
+(func void #0 (params (array #1)) (block))
+(func void #2 (params (array #3 3)) (block (expr (: void (call #0 (: (array 3 int) ([ #3 (: int 0)))))) (expr (: void (call #2 (: (ptr (array 3 int)) #3))))))
+===
+int f(int x){int a[2][2]={{x+1},{}};return a[0][0];}
+---
+(func int #0 (params #1) (block (var (def #2 (dims 2 2) (list (list (: int (+ (: int #1) (: int 1)))) (list)))) (return (: int ([ ([ #2 (: int 0)) (: int 0))))))
+===
+int f(){int x=-0x80000000;return -017;}
+---
+(func int #0 (params) (block (var (def #1 (: int -2147483648))) (return (: int (- (: int 15))))))
+===
+const int lo=-020000000000, hi=0x7fffffff;
+---
+(const (def #0 -2147483648) (def #1 2147483647))
+===
+int n=0x80000000;
+---
+error 1:7: integer literal out of range
+===
+int n=-0x80000001;
+---
+error 1:8: integer literal out of range
+===
+int n=-2147483648%-1;
+---
+error 1:18: constant overflow
+===
+int a[2][3]={
+  {1,2,3},
+  {4,5,6,7}
+};
+---
+error 3:10: too many array initializers
+===
+void f(int p[][2][3]){}
+void g(){int a[4][3][2];f(a);}
+---
+error 2:27: argument type mismatch
+===
+int a[2][3];
+int f(){return a[0];}
+---
+error 2:16: expected int
+===
+int a[2];
+int f(){return a[a];}
+---
+error 2:18: expected int

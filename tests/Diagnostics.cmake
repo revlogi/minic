@@ -22,6 +22,10 @@ check_error("int main(){\n  return bad();\n}" "-:2:   return bad();\n           
             "${MINIC}" --check -)
 check_error("void f(){\n  break;\n}" "-:2:   break;\n       ^ break outside loop\n"
             "${MINIC}" --check -)
+check_error("int a[2][2]={1,\n  {2}};" "-:2:   {2}};\n       ^ misaligned array initializer\n"
+            "${MINIC}" --dump-typed-ast -)
+check_error("int n=1/0;" "-:1: int n=1/0;\n            ^ division by zero in constant expression\n"
+            "${MINIC}" --check -)
 check_error("===\nint a /* =a */;\nint b;\n---\nbindings\n"
             "diagnostic-input.txt:3: int b;\n                            ^ actual: expected /* =label */ or /* @label */\nexpected: bindings\n"
             "${BINDINGS}" diagnostic-input.txt)

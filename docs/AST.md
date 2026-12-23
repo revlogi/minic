@@ -43,6 +43,8 @@ int b = a;          // 非法：a 不是 const
 
 `Nothing` 在 `GlobalVar` 中表示隐式零初始化，在 `VarDecl` 中则表示未初始化。只有局部变量在 `Typed` 阶段仍保留初始化表达式或列表，供运行时求值。
 
+`InitVal` 与 `Stmt` 一样记录起始位置。列表指向 `{`，表达式初值指向首个 token，区别于 `Expr.loc` 可能指向的运算符。Parser、Resolver 和 TypeChecker 在保留初始化树时传递该位置，以便将形状错误定位到具体的初始化项。
+
 ## 已知边界与待定项
 
 ### 构造器级扩展点：显式记录隐式转换（候选方案）
@@ -86,18 +88,6 @@ Unary Neg (IntLit "2147483648")
 ```
 
 字面量 `"2147483648"` 本身超出 `Int32` 上界 `2147483647`。`Resolved -> Typed` 转换时需要在 `Unary Neg` 处特判该形式，将其直接折叠为 `IntLit (-2147483648)`；其余独立出现的 `IntLit` 仍按 `[0, 2147483647]` 检查溢出。
-
-### `InitVal` 缺少 `SourceLocation`
-
-目前 `InitVal` 未包裹 `Located`：
-
-```haskell
-data InitVal p
-  = InitExpr (Expr p)
-  | InitList [InitVal p]
-```
-
-如果后续需要对初始化列表本身精准报错（例如标量使用 `{1}`、数组初始化嵌套过深或元素过多），缺少 `{` 的位置信息。进入类型检查前可考虑给 `InitVal` 加上 `SourceLocation`（或至少在 `InitList` 上记录 `{` 的位置）。
 
 ### `ConstValue` 的扁平存储
 

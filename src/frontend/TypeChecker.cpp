@@ -41,7 +41,7 @@ Int literal(const R::IntLit& lit, SourceLocation loc, bool negative = false) {
 
 struct SymbolInfo {
     Type type;
-    std::optional<Int> constant;  // Only scalar constants are supported so far.
+    const ConstValue* constant = nullptr;  // Owned by the typed declaration.
 };
 
 class TypeChecker {
@@ -135,32 +135,97 @@ private:
         return {loc, std::move(node), *fn.result};
     }
 
-    // The initial constant subset is shared by dimensions and static initializers.
     Int constant(const R::Expr& expr) { return evaluate(requireInt(expr)); }
 
     Int evaluate(const T::Expr& expr) const {
-        if (auto lit = std::get_if<T::IntLit>(&expr.node)) return lit->value;
-        if (auto var = std::get_if<T::LVal>(&expr.node)) {
-            if (auto n = lookup(var->name.id).constant) return *n;
+        return std::visit([&](const auto& node) { return evaluateNode(expr.loc, node); },
+                          expr.node);
+    }
+
+    Int evaluateNode(SourceLocation, const T::IntLit& lit) const { return lit.value; }
+
+    Int evaluateNode(SourceLocation loc, const T::Call&) const {
+        throw SemanticError(loc, "expected constant integer");
+    }
+
+    Int evaluateNode(SourceLocation loc, const T::LVal& var) const {
+        const auto& symbol = lookup(var.name.id);
+        if (!symbol.constant) throw SemanticError(loc, "expected constant integer");
+        if (auto n = std::get_if<Int>(symbol.constant)) return *n;
+
+        // requireInt has already ruled out partial indexing.
+        auto type = &symbol.type;
+        std::size_t offset = 0;
+        for (const auto& index : var.indices) {
+            const auto& array = std::get<Type::Array>(type->node);
+            auto i = evaluate(index);
+            if (i < 0 || i >= array.size)
+                throw SemanticError(index.loc, "constant array index out of bounds");
+            offset = offset * array.size + i;
+            type = array.element.get();
         }
-        if (auto unary = std::get_if<T::Unary>(&expr.node)) {
-            auto n = evaluate(*unary->rhs);
-            if (unary->op == UnaryOp::Pos) return n;
-            if (unary->op == UnaryOp::Not) return !n;
-            if (n == std::numeric_limits<Int>::min())
-                throw SemanticError(expr.loc, "constant overflow");
-            return -n;
+        return std::get<std::vector<Int>>(*symbol.constant).at(offset);
+    }
+
+    static Int checkedInt(SourceLocation loc, std::int64_t n) {
+        if (n < std::numeric_limits<Int>::min() || n > std::numeric_limits<Int>::max())
+            throw SemanticError(loc, "constant overflow");
+        return static_cast<Int>(n);
+    }
+
+    Int evaluateNode(SourceLocation loc, const T::Unary& unary) const {
+        auto n = evaluate(*unary.rhs);
+        if (unary.op == UnaryOp::Pos) return n;
+        if (unary.op == UnaryOp::Not) return !n;
+        return checkedInt(loc, -std::int64_t{n});
+    }
+
+    Int evaluateNode(SourceLocation loc, const T::Binary& binary) const {
+        const std::int64_t lhs = evaluate(*binary.lhs);
+        if (binary.op == BinaryOp::And && !lhs) return 0;
+        if (binary.op == BinaryOp::Or && lhs) return 1;
+        const std::int64_t rhs = evaluate(*binary.rhs);
+        switch (binary.op) {
+            case BinaryOp::Add:
+                return checkedInt(loc, lhs + rhs);
+            case BinaryOp::Sub:
+                return checkedInt(loc, lhs - rhs);
+            case BinaryOp::Mul:
+                return checkedInt(loc, lhs * rhs);
+            case BinaryOp::Div:
+            case BinaryOp::Mod:
+                if (!rhs) throw SemanticError(loc, "division by zero in constant expression");
+                if (lhs == std::numeric_limits<Int>::min() && rhs == -1)
+                    throw SemanticError(loc, "constant overflow");
+                return static_cast<Int>(binary.op == BinaryOp::Div ? lhs / rhs : lhs % rhs);
+            case BinaryOp::Gt:
+                return lhs > rhs;
+            case BinaryOp::Lt:
+                return lhs < rhs;
+            case BinaryOp::Gte:
+                return lhs >= rhs;
+            case BinaryOp::Lte:
+                return lhs <= rhs;
+            case BinaryOp::Eq:
+                return lhs == rhs;
+            case BinaryOp::Ne:
+                return lhs != rhs;
+            case BinaryOp::And:
+            case BinaryOp::Or:
+                return rhs != 0;
         }
-        if (std::holds_alternative<T::Binary>(expr.node))
-            throw SemanticError(expr.loc, "binary constant expressions not yet supported");
-        throw SemanticError(expr.loc, "expected constant integer");
+        throw SemanticError(loc, "unknown binary operator");
     }
 
     std::vector<Int> dimensions(const std::vector<R::Expr>& dims) {
         std::vector<Int> result;
+        std::size_t count = 1;
         for (const auto& dim : dims) {
             auto size = constant(dim);
             if (size <= 0) throw SemanticError(dim.loc, "array dimension must be positive");
+            if (count > std::vector<Int>{}.max_size() / size)
+                throw SemanticError(dim.loc, "array too large");
+            count *= size;
             result.push_back(size);
         }
         return result;
@@ -173,9 +238,60 @@ private:
         return type;
     }
 
-    static const R::Expr& scalar(const R::InitVal& init, SourceLocation loc) {
+    static const R::Expr& scalar(const R::InitVal& init) {
         if (auto expr = std::get_if<R::Expr>(&init.node)) return *expr;
-        throw SemanticError(loc, "expected scalar initializer");
+        throw SemanticError(init.loc, "expected scalar initializer");
+    }
+
+    // spans[d] is the number of scalar slots covered by a list at depth d.
+    static std::vector<std::size_t> arraySpans(const std::vector<Int>& dims) {
+        std::vector<std::size_t> spans(dims.size(), 1);
+        std::size_t count = 1;
+        for (auto d = dims.size(); d > 0; --d) {
+            count *= dims[d - 1];
+            spans[d - 1] = count;
+        }
+        return spans;
+    }
+
+    // Static lists write into zero-filled storage. Local lists retain their braces
+    // and typed expressions, including calls, in source order.
+    T::InitVal checkList(const R::InitVal& init, const std::vector<std::size_t>& spans,
+                         std::size_t depth, Int* storage) {
+        auto list = std::get_if<std::vector<R::InitVal>>(&init.node);
+        if (!list) throw SemanticError(init.loc, "expected array initializer list");
+        std::vector<T::InitVal> items;
+        std::size_t offset = 0;
+        for (const auto& item : *list) {
+            if (offset >= spans[depth])
+                throw SemanticError(item.loc, "too many array initializers");
+            if (auto expr = std::get_if<R::Expr>(&item.node)) {
+                if (storage)
+                    storage[offset] = constant(*expr);
+                else
+                    items.push_back({item.loc, requireInt(*expr)});
+                ++offset;
+                continue;
+            }
+            // A brace consumes the largest complete subarray starting here.
+            auto child = depth + 1;
+            if (child == spans.size()) throw SemanticError(item.loc, "expected scalar initializer");
+            while (child < spans.size() && offset % spans[child] != 0) ++child;
+            if (child == spans.size())
+                throw SemanticError(item.loc, "misaligned array initializer");
+            auto nested = checkList(item, spans, child, storage ? storage + offset : nullptr);
+            if (!storage) items.push_back(std::move(nested));
+            offset += spans[child];
+        }
+        return {init.loc, std::move(items)};
+    }
+
+    ConstValue staticInit(const R::InitVal& init, const std::vector<Int>& dims) {
+        if (dims.empty()) return constant(scalar(init));
+        auto spans = arraySpans(dims);
+        std::vector<Int> values(spans.front());
+        checkList(init, spans, 0, values.data());
+        return values;
     }
 
     T::TopLevel checkTopLevel(const R::TopLevel& item) {
@@ -187,12 +303,14 @@ private:
 
     T::ConstDecl checkDeclNode(const R::ConstDecl& decl) {
         T::ConstDecl result;
+        // Keep initializer addresses stable across insertions and moves of the declaration.
+        result.reserve(decl.size());
         for (const auto& def : decl) {
-            if (!def.dims.empty())
-                throw SemanticError(def.name.loc, "constant arrays not yet supported");
-            auto n = constant(scalar(def.initializer, def.name.loc));
-            symbols[def.name.id.index] = SymbolInfo{Type::intType(), n};
-            result.push_back({def.name, {}, n});
+            auto dims = dimensions(def.dims);
+            auto init = staticInit(def.initializer, dims);
+            auto type = objectType(dims);
+            result.push_back({def.name, std::move(dims), std::move(init)});
+            symbols[def.name.id.index] = SymbolInfo{std::move(type), &result.back().initializer};
         }
         return result;
     }
@@ -202,29 +320,16 @@ private:
         for (const auto& def : decl) {
             auto dims = dimensions(def.dims);
             std::optional<ConstValue> init;
-            if (def.initializer) {
-                if (!dims.empty())
-                    throw SemanticError(def.name.loc,
-                                        "global array initializers not yet supported");
-                init = constant(scalar(*def.initializer, def.name.loc));
-            }
+            if (def.initializer) init = staticInit(*def.initializer, dims);
             symbols[def.name.id.index] = SymbolInfo{objectType(dims), {}};
             result.push_back({def.name, std::move(dims), std::move(init)});
         }
         return result;
     }
 
-    T::InitVal localInit(const R::InitVal& init, const std::vector<Int>& dims, SourceLocation loc) {
-        if (dims.empty()) return {requireInt(scalar(init, loc))};
-        if (dims.size() != 1)
-            throw SemanticError(loc, "multidimensional initializers not yet supported");
-        auto list = std::get_if<std::vector<R::InitVal>>(&init.node);
-        if (!list) throw SemanticError(loc, "expected array initializer list");
-        if (list->size() > static_cast<std::size_t>(dims.front()))
-            throw SemanticError(loc, "too many array initializers");
-        std::vector<T::InitVal> items;
-        for (const auto& item : *list) items.push_back({requireInt(scalar(item, loc))});
-        return {std::move(items)};
+    T::InitVal localInit(const R::InitVal& init, const std::vector<Int>& dims) {
+        if (dims.empty()) return {init.loc, requireInt(scalar(init))};
+        return checkList(init, arraySpans(dims), 0, nullptr);
     }
 
     T::Decl checkDecl(const R::Decl& decl) {
@@ -236,7 +341,7 @@ private:
         for (const auto& def : decl) {
             auto dims = dimensions(def.dims);
             std::optional<T::InitVal> init;
-            if (def.initializer) init = localInit(*def.initializer, dims, def.name.loc);
+            if (def.initializer) init = localInit(*def.initializer, dims);
             symbols[def.name.id.index] = SymbolInfo{objectType(dims), {}};
             result.push_back({def.name, std::move(dims), std::move(init)});
         }

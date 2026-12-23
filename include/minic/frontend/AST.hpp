@@ -64,8 +64,10 @@ struct Ast {
         Expr(SourceLocation loc, ExprKind node, ExprType type = {})
             : loc(loc), node(std::move(node)), type(std::move(type)) {}
     };
+    using InitKind = std::variant<Expr, std::vector<InitVal>>;
     struct InitVal {
-        std::variant<Expr, std::vector<InitVal>> node;
+        SourceLocation loc;  // Opening brace or first token of the expression.
+        InitKind node;
     };
     template <typename Initializer>
     struct Def {
@@ -169,5 +171,7 @@ using TypedProgram = TypedAst::Program;
 
 std::string dumpAst(const Expr& expr);
 std::string dumpAst(const Program& program);
+std::string dumpAst(const TypedExpr& expr);
+std::string dumpAst(const TypedProgram& program);
 
 }  // namespace minic

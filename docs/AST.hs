@@ -113,7 +113,9 @@ data ExprKind p
   | Unary UnaryOp (Expr p)
   | Binary BinaryOp (Expr p) (Expr p)
 
-data InitVal p
+type InitVal p = Located (InitKind p)
+
+data InitKind p
   = InitExpr (Expr p)
   | InitList [InitVal p]
 
